@@ -819,6 +819,9 @@
     var formT = document.getElementById("form-nuevo-tratamiento");
     if (formT && !formT.__bound) {
       formT.__bound = true;
+      var sanTag = document.getElementById("san-tag");
+      var filaSanTag = sanTag && sanTag.closest("label") && sanTag.closest("label").parentNode;
+      bindResumenArete("san-tag", filaSanTag);
       formT.addEventListener("submit", function (e) {
         e.preventDefault();
         var fb = document.getElementById("san-form-feedback");

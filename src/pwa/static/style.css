@@ -5011,3 +5011,44 @@ button:active,
 .ind-lista li small { color: var(--texto-suave); }
 .ind-ficha { background: none; border: none; padding: 0; font-weight: 700; color: var(--verde-marca); text-decoration: underline; cursor: pointer; font-size: 14px; }
 .ind-motivo { font-size: 12.5px; color: var(--texto-suave); flex-basis: 100%; }
+
+/* Resumen del animal debajo del arete (Registrar / Sanidad), ver
+   js/37-resumen-arete.js. Una línea compacta; el detalle se abre al tocarla. */
+.resumen-arete { margin: -2px 0 8px 0; }
+.resumen-arete .ra-linea {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 8px; border-radius: 8px; box-sizing: border-box;
+  background: var(--superficie); border: 1px solid var(--borde);
+  color: var(--texto); font: inherit; font-size: 13px; line-height: 1.35;
+  text-align: left; min-height: 0; box-shadow: none; font-weight: 400;
+}
+.resumen-arete button.ra-linea { cursor: pointer; }
+.resumen-arete .ra-linea.ra-alerta {
+  background: var(--color-rojo-bg); color: var(--color-rojo-txt); border-color: transparent;
+}
+.resumen-arete .ra-linea.ra-basico { background: var(--color-gris-bg); color: var(--texto); border-color: transparent; }
+.resumen-arete .ra-linea > svg { flex-shrink: 0; }
+.resumen-arete .ra-foto {
+  width: 34px; height: 34px; border-radius: 6px; overflow: hidden; flex-shrink: 0;
+  background: var(--verde-marca-pastel, var(--color-verde-bg));
+  display: flex; align-items: center; justify-content: center;
+}
+.resumen-arete .ra-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.resumen-arete .ra-foto-ilus img { width: 32px; height: 18px; object-fit: contain; }
+.resumen-arete .ra-texto { flex: 1; min-width: 0; }
+.resumen-arete .ra-tag { font-weight: 700; }
+.resumen-arete .ra-suave { color: var(--texto-suave); font-size: 12px; }
+.resumen-arete .ra-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; vertical-align: middle; }
+.resumen-arete .ra-flecha { flex-shrink: 0; color: var(--texto-suave); font-size: 14px; transition: transform .15s; }
+.resumen-arete button[aria-expanded="true"] .ra-flecha { transform: rotate(180deg); }
+.resumen-arete .ra-detalle {
+  margin-top: 4px; padding: 6px 10px; border-radius: 8px; max-width: 560px;
+  background: var(--superficie); border: 1px solid var(--borde); font-size: 13px;
+}
+.resumen-arete .ra-det-fila { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px dashed var(--borde); }
+.resumen-arete .ra-det-fila:last-child { border-bottom: none; }
+.resumen-arete .ra-det-fila > span { color: var(--texto-suave); }
+.resumen-arete .ra-det-fila > b { text-align: right; font-weight: 600; }
+@media (max-width: 600px) {
+  .resumen-arete .ra-chips { display: flex; margin: 3px 0 0 0; }
+}
