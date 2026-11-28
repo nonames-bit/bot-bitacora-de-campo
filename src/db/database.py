@@ -1923,6 +1923,64 @@ class Database:
             )
         return mid
 
+    def cria_al_pie_para_venta(self, vaca_tag, cria_tag=None) -> Optional[str]:
+        """Arete de la cría que se vende junto con la vaca (casilla "Vender
+        también la cría" de la Venta). Acepta la cría que el operario vio en
+        pantalla solo si sigue siendo de esta vaca y está ACTIVA; si no, busca
+        la cría activa sin destetar más reciente. None si no hay ninguna."""
+        madre_id = self.resolve_animal(vaca_tag)
+        if madre_id is None:
+            return None
+        tag = str(cria_tag or "").strip()
+        if tag:
+            cid = self.resolve_animal(tag)
+            fila = self.get_animal(cid) if cid is not None else None
+            if fila and fila["madre_id"] == madre_id and fila["estado"] == "ACTIVO":
+                return fila["tag"]
+        cria = self.cria_activa_de_madre(vaca_tag)
+        return cria["tag"] if cria else None
+
+    def vender_vaca_con_cria(self, vaca_tag, fecha=None, comprador=None, precio=None,
+                             precio_cria=None, peso_kg=None, motivo=None, notas=None,
+                             cria_tag=None, registrado_por=None) -> Optional[str]:
+        """Venta de la vaca junto con su cría al pie: cada una queda como su
+        propia venta (las dos pasan a VENDIDO). ``precio`` es el total de las
+        dos; si se indica ``precio_cria`` (menor que el total) se reparte, si
+        no el total queda en la venta de la vaca. Devuelve el arete de la cría
+        vendida, o None si la vaca no tenía cría (solo se vende la vaca)."""
+        cria = self.cria_al_pie_para_venta(vaca_tag, cria_tag)
+        try:
+            total = float(precio) if precio not in (None, "") else None
+        except (TypeError, ValueError):
+            total = None
+        try:
+            p_cria = float(precio_cria) if precio_cria not in (None, "") else None
+        except (TypeError, ValueError):
+            p_cria = None
+        if p_cria is not None and (p_cria <= 0 or (total is not None and p_cria >= total)):
+            p_cria = None
+        precio_vaca = total
+        if cria and p_cria is not None and total is not None:
+            precio_vaca = total - p_cria
+        nota_vaca = notas
+        if cria:
+            extra = f"Vendida con su cría {cria}"
+            if p_cria is None and total is not None:
+                extra += " (precio de las dos)"
+            nota_vaca = f"{extra} · {notas}" if notas else extra
+        self.registrar_venta(vaca_tag, fecha=fecha, comprador=comprador, precio=precio_vaca,
+                             peso_kg=peso_kg, motivo=motivo, notas=nota_vaca,
+                             registrado_por=registrado_por)
+        if not cria:
+            return None
+        nota_cria = f"Vendida junto con su madre {str(vaca_tag).strip()}"
+        if p_cria is None and total is not None:
+            nota_cria += " (precio incluido en la venta de la madre)"
+        self.registrar_venta(cria, fecha=fecha, comprador=comprador, precio=p_cria,
+                             motivo="Cría al pie", notas=nota_cria,
+                             registrado_por=registrado_por)
+        return cria
+
     def registrar_finanza(self, fecha=None, tipo=None, categoria=None, concepto=None,
                           monto=0.0, litros=None, animal_tag=None, potrero=None,
                           contraparte=None, foto_ruta=None, notas=None,
