@@ -731,6 +731,9 @@
       // parto la cría es nueva: solo se resume la madre.
       bindResumenArete("cap-tag");
       if (_tipoCapturaActual === "destete") bindResumenArete("cap-cria-tag");
+      // Chapeta sucia: elegir el animal por su foto (ver 38-buscar-por-foto.js).
+      bindBuscarPorFoto("cap-tag");
+      if (_tipoCapturaActual === "destete") bindBuscarPorFoto("cap-cria-tag");
 
       var fTag = document.getElementById("cap-tag");
       if (fTag) {

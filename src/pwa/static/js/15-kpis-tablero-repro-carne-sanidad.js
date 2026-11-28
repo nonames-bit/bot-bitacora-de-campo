@@ -822,6 +822,7 @@
       var sanTag = document.getElementById("san-tag");
       var filaSanTag = sanTag && sanTag.closest("label") && sanTag.closest("label").parentNode;
       bindResumenArete("san-tag", filaSanTag);
+      bindBuscarPorFoto("san-tag", { ancla: filaSanTag });
       formT.addEventListener("submit", function (e) {
         e.preventDefault();
         var fb = document.getElementById("san-form-feedback");

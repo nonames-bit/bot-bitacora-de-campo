@@ -369,6 +369,10 @@
       try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (eScrollTab) { window.scrollTo(0, 0); }
     }
     window.abrirModalBuscarFichaRapida = abrirModalBuscar;
+    // Chapeta sucia: elegir el animal por su foto y abrir su ficha.
+    bindBuscarPorFoto("input-tag-buscar-rapido", {
+      alElegir: function (tag) { cerrarModalBuscar(); abrirFichaDesdeTag(tag); }
+    });
 
     if (fabBuscar) {
       fabBuscar.addEventListener("click", function (e) {

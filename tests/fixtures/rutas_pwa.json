@@ -1016,6 +1016,13 @@
 ]
 ],
 [
+"/media/mini/<path:rel>",
+"media_mini",
+[
+"GET"
+]
+],
+[
 "/offline.html",
 "offline_page",
 [
