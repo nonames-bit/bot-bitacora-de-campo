@@ -4,6 +4,8 @@ Con payload.vender_cria, además de la vaca se vende su cría activa sin
 destetar: cada una queda como su propia venta y las dos pasan a VENDIDO.
 El precio es el total; si se indica precio_cria se reparte entre las dos.
 """
+from datetime import date, timedelta
+
 import pytest
 
 flask = pytest.importorskip("flask", reason="Flask no instalado")
@@ -13,13 +15,17 @@ from src.engine.calidad_datos import avisos_al_guardar
 from src.pwa.app import crear_app
 
 
+def _hace(dias):
+    return (date.today() - timedelta(days=dias)).isoformat()
+
+
 @pytest.fixture
 def db_file(tmp_path):
     ruta = str(tmp_path / "bitacora_venta_cria.db")
     d = Database(ruta)
     d.create_tables()
     d.registrar_animal("V70", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2020-01-01")
-    d.registrar_parto(vaca_tag="V70", fecha="2026-09-01", sexo_cria="HEMBRA", id_cria_tag="V70H")
+    d.registrar_parto(vaca_tag="V70", fecha=_hace(90), sexo_cria="HEMBRA", id_cria_tag="V70H")
     d.registrar_animal("V80", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2020-01-01")
     d.close()
     return ruta
@@ -34,7 +40,8 @@ def client(db_file):
     return c
 
 
-def _sync(client, payload, id_local, fecha="2026-11-28"):
+def _sync(client, payload, id_local, fecha=None):
+    fecha = fecha or date.today().isoformat()
     r = client.post("/api/sync", json={"eventos": [
         {"tipo": "venta", "id_local": id_local, "fecha": fecha, "payload": payload}]})
     assert r.status_code == 200
@@ -100,9 +107,43 @@ def test_aviso_retiro_de_la_cria(db_file):
     try:
         cid = d.resolve_animal("V70H")
         d.execute("INSERT INTO tratamientos (animal_id, fecha, producto, fecha_fin_retiro_carne) "
-                  "VALUES (?, '2026-11-20', 'Ivermectina', '2026-12-30')", (cid,))
-        avisos = avisos_al_guardar(d, "venta", "V70", "2026-11-28", {"vender_cria": True})
+                  "VALUES (?, ?, 'Ivermectina', ?)", (cid, _hace(8), _hace(-30)))
+        hoy = date.today().isoformat()
+        avisos = avisos_al_guardar(d, "venta", "V70", hoy, {"vender_cria": True})
         assert any("V70H" in a and "retiro" in a for a in avisos)
-        assert not avisos_al_guardar(d, "venta", "V70", "2026-11-28", {})
+        assert not avisos_al_guardar(d, "venta", "V70", hoy, {})
+    finally:
+        d.close()
+
+
+def test_cria_activa_al_pie_api(client, db_file):
+    r = client.get("/api/cria-activa?al_pie=1&vaca=V70").get_json()
+    assert r["encontrada"] and r["cria_tag"] == "V70H"
+
+
+def test_vaca_seca_no_ofrece_ni_vende_la_cria(client, db_file):
+    # Vaca secada después del parto: la cría ya no está al pie aunque no
+    # tenga destete registrado (caso A035 de Jaime).
+    d = Database(db_file)
+    try:
+        d.registrar_secado("V70", fecha=_hace(10))
+    finally:
+        d.close()
+    assert client.get("/api/cria-activa?al_pie=1&vaca=V70").get_json()["encontrada"] is False
+    # Destete y Secado siguen viendo la cría sin destetar.
+    assert client.get("/api/cria-activa?vaca=V70").get_json()["encontrada"] is True
+    _sync(client, {"animal_tag": "V70", "precio": 5000000, "vender_cria": True}, "v7")
+    assert _venta(db_file, "V70")[0] == "VENDIDO"
+    assert _venta(db_file, "V70H")[0] == "ACTIVO"
+
+
+def test_cria_grande_sin_destetar_sigue_al_pie(db_file):
+    # Sin límite de edad: si la vaca no se ha preñado la cría sigue al pie
+    # pasado el año (Jaime, 2026-11-28).
+    d = Database(db_file)
+    try:
+        d.registrar_animal("V90", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2018-01-01")
+        d.registrar_parto(vaca_tag="V90", fecha=_hace(400), sexo_cria="MACHO", id_cria_tag="V90M")
+        assert d.cria_al_pie_de_madre("V90")["tag"] == "V90M"
     finally:
         d.close()
