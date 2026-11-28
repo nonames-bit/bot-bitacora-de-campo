@@ -392,7 +392,12 @@ def registrar(app, ctx, h):
             return jsonify({"encontrada": False, "error": "Falta el parámetro 'vaca'."}), 400
         db_c = _db(db_path)
         try:
-            cria = db_c.cria_activa_de_madre(vaca)
+            # ?al_pie=1 (Venta): además debe seguir al pie (madre no secada
+            # después del parto). Destete y Secado no lo usan.
+            if request.args.get("al_pie"):
+                cria = db_c.cria_al_pie_de_madre(vaca)
+            else:
+                cria = db_c.cria_activa_de_madre(vaca)
             if cria:
                 return jsonify({"encontrada": True, "cria_tag": cria["tag"], "fecha_nacimiento": cria.get("fecha_nacimiento")})
             return jsonify({"encontrada": False})
