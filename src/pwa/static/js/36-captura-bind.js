@@ -88,6 +88,16 @@
         }
         window.__capToroPendiente = null;
       }
+      // Destete desde la ficha: la cría ya viene resuelta (sirve sin señal).
+      var criaIni = window.__capCriaPendiente || null;
+      if (criaIni) {
+        var elCriaD = document.getElementById("cap-cria-tag");
+        if (elCriaD) {
+          elCriaD.value = criaIni;
+          elCriaD.dispatchEvent(new Event("change"));
+        }
+        window.__capCriaPendiente = null;
+      }
       var ultPot = null;
       try { ultPot = localStorage.getItem("bitacora_ultimo_potrero"); } catch (ePot0) { ultPot = null; }
       if (ultPot) {

@@ -419,6 +419,8 @@
         if (toroC) {
           window.__capToroPendiente = toroC;
         }
+        var criaC = elAcc.getAttribute("data-cria") || "";
+        window.__capCriaPendiente = criaC || null;
 
         window.__capPasoInicial = 2;
         _tipoCapturaActual = tipoCap;

@@ -2923,6 +2923,51 @@ def calcular_estados_zootecnicos(f: dict) -> dict:
     }
 
 
+# Tope de edad para ofrecer "Destete" en la ficha: una cría puede pasar del
+# año al pie si la madre no se preña, pero un animal de 2 años sin destete
+# registrado es un dato viejo incompleto, no una cría por destetar.
+_EDAD_MAX_DESTETE_DIAS = 730
+
+
+def _acciones_manga_secado_destete(db: Database, aid: int, an: dict, madre_info,
+                                   edad_dias, ultimo_parto) -> dict:
+    """Qué botones de Secado / Destete mostrar en "Acciones rápidas" de la
+    ficha (Jaime, 2026-11-28).
+
+    - ``secar``: vaca activa que ya parió y no se ha secado desde ese parto.
+    - ``destete``: {"vaca", "cria"} para abrir Registrar > Destete prellenado.
+      En la vaca: su cría activa sin destetar. En la cría: ella misma, si no
+      tiene destete y es la cría sin destetar más reciente de su madre.
+    """
+    out: dict[str, Any] = {"secar": False, "destete": None}
+    if str(an.get("estado") or "").upper() != "ACTIVO":
+        return out
+    es_hembra = str(an.get("sexo") or "").strip().lower().startswith("h")
+    hoy = date.today()
+
+    def _edad(fecha) -> Optional[int]:
+        try:
+            return (hoy - date.fromisoformat(str(fecha or "")[:10])).days
+        except ValueError:
+            return None
+
+    if es_hembra and ultimo_parto and ultimo_parto.get("fecha"):
+        out["secar"] = not db.vaca_ya_secada(an["tag"])
+    if es_hembra:
+        cria = db.cria_activa_de_madre(an["tag"])
+        if cria:
+            e = _edad(cria.get("fecha_nacimiento"))
+            if e is not None and e <= _EDAD_MAX_DESTETE_DIAS:
+                out["destete"] = {"vaca": an["tag"], "cria": cria["tag"]}
+    if out["destete"] is None and madre_info and madre_info.get("tag") \
+            and edad_dias is not None and edad_dias <= _EDAD_MAX_DESTETE_DIAS \
+            and not db.query_one("SELECT 1 FROM destetes WHERE animal_id = ? LIMIT 1", (aid,)):
+        cria_madre = db.cria_activa_de_madre(madre_info["tag"])
+        if cria_madre and cria_madre.get("tag") == an["tag"]:
+            out["destete"] = {"vaca": madre_info["tag"], "cria": an["tag"]}
+    return out
+
+
 def datos_ficha_animal(db: Database, tag: str) -> dict:
     """Ficha animal: header + historial resumido + QR payload (abre /ficha/<tag>)."""
     errores: dict[str, str] = {}
@@ -3280,6 +3325,13 @@ def datos_ficha_animal(db: Database, tag: str) -> dict:
             base["huerfana"] = {"madre": madre_info["tag"], "fecha_muerte": (m["f"] if m else None)}
     except Exception:
         logger.error("seccion huerfana fallo", exc_info=True)
+
+    try:
+        base["acciones_manga"] = _acciones_manga_secado_destete(db, aid, an, madre_info, edad_dias,
+                                                               base.get("ultimo_parto"))
+    except Exception:
+        logger.error("seccion acciones_manga fallo", exc_info=True)
+        base["acciones_manga"] = {"secar": False, "destete": None}
 
     # 4. Categoría Zootécnica SG
     categoria_sg = "Sin clasificar"
