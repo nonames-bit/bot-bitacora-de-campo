@@ -7310,8 +7310,10 @@
         + "<div style='flex:1;'><label>Peso de Salida en Báscula (kg, opcional): <input type='number' step='0.5' id='cap-venta-peso' placeholder='ej. 460' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<div style='flex:1;'><label>Motivo / Destino zootécnico: <select id='cap-venta-motivo' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'><option value='Ceba / Sacrificio'>Ceba / Sacrificio</option><option value='Vaca en producción'>Vaca en producción (dando leche)</option><option value='Novilla'>Novilla</option><option value='Torete'>Torete</option><option value='Cría / Reproducción'>Cría / Reproductor</option><option value='Descarte por edad'>Descarte por vejez</option><option value='Descarte productivo'>Descarte productivo / baja leche</option><option value='Comercial / Subasta'>Comercial / Subasta</option><option value='Otro'>Otro motivo</option></select></label></div>"
         + "</div>"
-        + "<label style='display:flex; align-items:center; gap:8px; font-weight:600; margin:6px 0 2px 0; cursor:pointer;'><input type='checkbox' id='cap-vender-cria' style='width:20px; height:20px;'> Vender también la cría (al pie)</label>"
+        + "<div id='cap-vender-cria-wrap' style='display:none;'>"
+        + "<label style='display:flex; align-items:center; gap:8px; font-weight:600; margin:6px 0 2px 0; cursor:pointer;'><input type='checkbox' id='cap-vender-cria' style='width:20px; height:20px;'> <span id='cap-vender-cria-txt'>Vender también la cría (al pie)</span></label>"
         + "<div id='cap-vender-cria-info' style='font-size:12.5px; color:var(--texto-suave); margin:-2px 0 2px 2px; min-height:16px;'></div>"
+        + "</div>"
         + "<div id='cap-vender-cria-precio-wrap' style='display:none;'><label>De ese total, ¿cuánto es la cría? ($, opcional): <input type='number' step='1000' min='0' id='cap-venta-precio-cria' placeholder='Vacío = el total queda en la venta de la vaca' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<label>Observaciones / Guía de movilización: <input id='cap-notas' placeholder='ej. Guía ICA 1234, camión de Don Pedro' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
     } else if (tipo === "muerte") {
@@ -8915,42 +8917,62 @@
     }
 
     // Venta con cría: casilla opcional "Vender también la cría (al pie)".
-    // El servidor guarda una venta para cada una; aquí solo se le muestra
-    // al usuario qué cría se incluye (sin señal se resuelve al sincronizar).
+    // Solo aparece cuando el arete escrito es de una vaca con cría activa
+    // sin destetar (Jaime, 2026-11-28: "solo si la vaca está parida y tiene
+    // cría"). Sin señal no se puede saber, así que se muestra y el servidor
+    // resuelve la cría al sincronizar. El servidor guarda una venta para
+    // cada una.
     var _criaVenta = null;
     function bindVentaConCria() {
       _criaVenta = null;
       if (_tipoCapturaActual !== "venta") return;
       var fVaca = document.getElementById("cap-tag");
+      var wrap = document.getElementById("cap-vender-cria-wrap");
       var chk = document.getElementById("cap-vender-cria");
+      var txt = document.getElementById("cap-vender-cria-txt");
       var info = document.getElementById("cap-vender-cria-info");
       var wrapPrecio = document.getElementById("cap-vender-cria-precio-wrap");
-      if (!chk || !info || !fVaca) return;
+      if (!chk || !info || !fVaca || !wrap) return;
       var timer = null;
-      var actualizar = function () {
+      var ocultar = function () {
         _criaVenta = null;
-        var vaca = fVaca.value.trim();
+        wrap.style.display = "none";
+        chk.checked = false;
+        info.textContent = "";
+        if (wrapPrecio) wrapPrecio.style.display = "none";
+      };
+      var precio = function () {
         if (wrapPrecio) wrapPrecio.style.display = chk.checked ? "block" : "none";
-        if (!chk.checked) { info.textContent = ""; return; }
-        if (!vaca) { info.textContent = "Escriba primero el arete de la vaca."; return; }
-        if (!navigator.onLine) { info.textContent = "Sin señal: la cría se busca al sincronizar."; return; }
-        info.textContent = "Buscando cría de " + vaca + "...";
+      };
+      var buscar = function () {
+        var vaca = fVaca.value.trim();
+        if (!vaca) { ocultar(); return; }
+        if (!navigator.onLine) {
+          _criaVenta = null;
+          if (txt) txt.textContent = "Vender también la cría (al pie)";
+          info.textContent = "Sin señal: si la vaca tiene cría al pie, se vende al sincronizar.";
+          wrap.style.display = "block";
+          return;
+        }
         fetch("/api/cria-activa?vaca=" + encodeURIComponent(vaca))
           .then(function (r) { return r.json(); })
           .then(function (res) {
             if (fVaca.value.trim() !== vaca) return;
             if (res && res.encontrada) {
               _criaVenta = res.cria_tag;
-              info.textContent = "Se vende también la cría " + res.cria_tag + ".";
+              if (txt) txt.textContent = "Vender también la cría " + res.cria_tag + " (al pie)";
+              info.textContent = "";
+              wrap.style.display = "block";
             } else {
-              info.textContent = "Esta vaca no tiene cría al pie registrada: solo se venderá la vaca.";
+              ocultar();
             }
           })
-          .catch(function () { info.textContent = "No se pudo buscar la cría ahora; se busca al guardar."; });
+          .catch(function () { /* sin respuesta: la casilla sigue como estaba */ });
       };
-      chk.addEventListener("change", actualizar);
-      fVaca.addEventListener("blur", actualizar);
-      fVaca.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(actualizar, 600); });
+      chk.addEventListener("change", precio);
+      fVaca.addEventListener("blur", buscar);
+      fVaca.addEventListener("change", buscar);
+      fVaca.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(buscar, 600); });
     }
 
     // Parto: alterna el bloque de "Cría 2" cuando el tipo elegido es
