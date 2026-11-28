@@ -1923,6 +1923,33 @@ class Database:
             )
         return mid
 
+    # Una cría deja de estar "al pie" pasados estos días aunque no tenga
+    # destete registrado (Jaime, 2026-11-28: vaca seca con cría de 10 meses
+    # le ofrecía "Vender también la cría").
+    EDAD_MAX_CRIA_AL_PIE_DIAS = 270
+
+    def cria_al_pie_de_madre(self, madre_tag, hoy=None) -> Optional[dict]:
+        """La cría activa sin destetar de la vaca, solo si de verdad sigue al
+        pie: tiene como mucho 9 meses y la madre no se ha secado después de
+        que nació (una vaca seca ya no está criando). La usa la Venta para
+        ofrecer "Vender también la cría"."""
+        cria = self.cria_activa_de_madre(madre_tag)
+        if not cria:
+            return None
+        hoy = hoy or date.today()
+        try:
+            nac = date.fromisoformat(str(cria.get("fecha_nacimiento") or "")[:10])
+        except ValueError:
+            nac = None
+        if nac and (hoy - nac).days > self.EDAD_MAX_CRIA_AL_PIE_DIAS:
+            return None
+        madre_id = self.resolve_animal(madre_tag)
+        seca = self.query_one(
+            "SELECT 1 AS ok FROM secados WHERE animal_id = ? AND fecha >= ? LIMIT 1",
+            (madre_id, nac.isoformat() if nac else "0001-01-01"),
+        )
+        return None if seca else cria
+
     def cria_al_pie_para_venta(self, vaca_tag, cria_tag=None) -> Optional[str]:
         """Arete de la cría que se vende junto con la vaca (casilla "Vender
         también la cría" de la Venta). Acepta la cría que el operario vio en
@@ -1937,7 +1964,7 @@ class Database:
             fila = self.get_animal(cid) if cid is not None else None
             if fila and fila["madre_id"] == madre_id and fila["estado"] == "ACTIVO":
                 return fila["tag"]
-        cria = self.cria_activa_de_madre(vaca_tag)
+        cria = self.cria_al_pie_de_madre(vaca_tag)
         return cria["tag"] if cria else None
 
     def vender_vaca_con_cria(self, vaca_tag, fecha=None, comprador=None, precio=None,

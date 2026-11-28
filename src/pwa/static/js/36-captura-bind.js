@@ -1405,7 +1405,7 @@
 
     // Venta con cría: casilla opcional "Vender también la cría (al pie)".
     // Solo aparece cuando el arete escrito es de una vaca con cría activa
-    // sin destetar (Jaime, 2026-11-28: "solo si la vaca está parida y tiene
+    // sin destetar, de hasta 9 meses y con la madre sin secar (Jaime, 2026-11-28: "solo si la vaca está parida y tiene
     // cría"). Sin señal no se puede saber, así que se muestra y el servidor
     // resuelve la cría al sincronizar. El servidor guarda una venta para
     // cada una.
@@ -1441,7 +1441,7 @@
           wrap.style.display = "block";
           return;
         }
-        fetch("/api/cria-activa?vaca=" + encodeURIComponent(vaca))
+        fetch("/api/cria-activa?al_pie=1&vaca=" + encodeURIComponent(vaca))
           .then(function (r) { return r.json(); })
           .then(function (res) {
             if (fVaca.value.trim() !== vaca) return;
