@@ -157,6 +157,9 @@
           } catch (eVib) {}
 
           var nuevaUrl = res.body.url;
+          try {
+            document.dispatchEvent(new CustomEvent("foto-animal-guardada", { detail: { tag: tag, url: nuevaUrl } }));
+          } catch (eEv) {}
           var hoy = new Date().toISOString().slice(0, 10);
           var nuevaFotoObj = { url: nuevaUrl, caption: caption, fecha: hoy };
 

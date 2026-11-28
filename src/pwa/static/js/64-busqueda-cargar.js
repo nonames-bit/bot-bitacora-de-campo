@@ -295,6 +295,11 @@
         abrirFichaDesdeTag(tag);
       });
       inp.addEventListener("input", onInputSugerir);
+      // Chapeta sucia: elegir el animal por su foto y abrir su ficha.
+      bindBuscarPorFoto("input-tag-ficha-vista", {
+        ancla: inp.closest("label"),
+        alElegir: function (tag) { abrirFichaDesdeTag(tag); }
+      });
     }
 
     qa(".btn-chip-tag").forEach(function (b) {

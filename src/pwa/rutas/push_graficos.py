@@ -263,6 +263,40 @@ def registrar(app, ctx, h):
             return jsonify(datos), 404
         return jsonify(datos)
 
+    @app.get("/media/mini/<path:rel>")
+    def media_mini(rel):
+        """Miniatura (lado mayor 320 px) de una foto de media/, para la
+        galería "Buscar por foto": 60 fotos del celular pesan decenas de MB
+        por datos móviles; las miniaturas, pocos cientos de KB, y el service
+        worker las guarda para usarlas sin señal. Se generan una vez y quedan
+        en media/.mini/."""
+        nombre_arch = os.path.basename(rel).lower()
+        if nombre_arch.startswith(("gasto_", "factura_", "recibo_leche_")) and _rol_actual() not in ("OWNER", "ADMIN"):
+            return jsonify({"error": "Permisos insuficientes"}), 403
+        media_root = os.path.realpath(os.path.join(_base.RAIZ_PROYECTO, _base.MEDIA_DIR_DEFAULT))
+        origen = os.path.realpath(os.path.join(media_root, rel))
+        if not origen.startswith(media_root + os.sep) or not os.path.isfile(origen):
+            return jsonify({"error": "No existe"}), 404
+        mini_root = os.path.join(media_root, ".mini")
+        rel_mini = os.path.splitext(os.path.relpath(origen, media_root))[0] + ".jpg"
+        destino = os.path.join(mini_root, rel_mini)
+        try:
+            if not os.path.isfile(destino) or os.path.getmtime(destino) < os.path.getmtime(origen):
+                from PIL import Image, ImageOps
+                os.makedirs(os.path.dirname(destino), exist_ok=True)
+                with Image.open(origen) as im:
+                    im = ImageOps.exif_transpose(im)
+                    im.thumbnail((320, 320))
+                    tmp = destino + ".tmp"
+                    im.convert("RGB").save(tmp, "JPEG", quality=78, optimize=True)
+                os.replace(tmp, destino)
+        except Exception:
+            logger.warning("miniatura fallo para %s", rel, exc_info=True)
+            return send_from_directory(media_root, rel)  # mejor la original que nada
+        resp = send_from_directory(mini_root, rel_mini)
+        resp.headers["Cache-Control"] = "private, max-age=604800"
+        return resp
+
     @app.get("/media/<path:rel>")
     def media(rel):
         # send_from_directory ya previene path traversal (rechaza "..").

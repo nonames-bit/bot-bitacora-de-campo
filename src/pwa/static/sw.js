@@ -91,6 +91,11 @@ GPS, etc.) la maneja app.js directo contra IndexedDB, no este archivo.
 // WebP animado (~263 KB) y usa PNG estático con prefers-reduced-motion reduce;
 // la miniatura de ficha usa PNG. Precache actualizado (webp + png; sin GIF).
 var CACHE = "pwa-ja-__PWA_VERSION__"; // token → hash SHA1(estáticos) al servir
+// Miniaturas de "Buscar por foto" (/media/mini/...): caché aparte que NO se
+// borra al actualizar la app, para que las fotos de los potreros sigan
+// sirviendo sin señal después de cada despliegue. Cada foto tiene nombre
+// único, así que una miniatura guardada nunca queda vieja: caché primero.
+var CACHE_FOTOS = "pwa-ja-fotos-v1";
 // (P1.4c) Una sola URL canónica por asset (antes cada GIF/PNG aparecía con y
 // sin ?v= → ~1.2 MB duplicados en el precache). El match en runtime usa
 // ignoreSearch, así que una entrada plana sirve tanto /x como /x?v=<hash>.
@@ -163,7 +168,7 @@ self.addEventListener("install", function (e) {
 self.addEventListener("activate", function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== CACHE_FOTOS; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -206,6 +211,22 @@ self.addEventListener("fetch", function (e) {
             return hit || caches.match("/offline.html");
           });
         })
+    );
+    return;
+  }
+
+  // Miniaturas de la galería por potrero: caché primero, caché propia.
+  if (url.pathname.indexOf("/media/mini/") === 0) {
+    e.respondWith(
+      caches.open(CACHE_FOTOS).then(function (c) {
+        return c.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (r) {
+            if (r && r.ok) c.put(req, r.clone()).catch(function () {});
+            return r;
+          }).catch(function () { return new Response("", { status: 503 }); });
+        });
+      })
     );
     return;
   }

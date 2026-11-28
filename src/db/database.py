@@ -3273,6 +3273,55 @@ class Database:
                     candidatas[f["id"]] = f
         return sorted(candidatas.values(), key=lambda f: f["id"], reverse=True)[:limit]
 
+    def fotos_principales_activos(self) -> dict[str, str]:
+        """Foto más reciente de cada animal ACTIVO: ``{ARETE_MAYÚSCULAS: ruta}``.
+        Es la galería de "Buscar por foto" (las chapetas sucias no se leen,
+        pero el animal se reconoce por la foto). Mismo criterio que
+        ``fotos_de`` (la ficha) en pocas consultas para todo el hato: la foto
+        vinculada al animal o una huérfana que lo nombra como palabra
+        completa (arete, caption, OCR o nombre del archivo). Facturas y
+        recibos nunca cuentan."""
+        activos = {
+            str(r["tag"]).strip().upper(): r["id_animal"]
+            for r in self.query("SELECT id_animal, tag FROM animales WHERE estado = 'ACTIVO' AND tag IS NOT NULL")
+            if str(r["tag"] or "").strip()
+        }
+        if not activos:
+            return {}
+        por_id = {v: k for k, v in activos.items()}
+        mejor: dict[str, tuple[int, str]] = {}
+
+        def _poner(tag: str, fila) -> None:
+            if tag in activos and (tag not in mejor or fila["id"] > mejor[tag][0]):
+                mejor[tag] = (fila["id"], fila["ruta"])
+
+        for f in self.query(
+            "SELECT f.id, f.animal_id, f.ruta, f.caption FROM fotos f "
+            "JOIN animales a ON a.id_animal = f.animal_id "
+            "WHERE a.estado = 'ACTIVO' AND f.ruta IS NOT NULL"
+        ):
+            if not _es_documento_foto(f) and f["animal_id"] in por_id:
+                _poner(por_id[f["animal_id"]], f)
+        # Huérfanas: se sacan las "palabras" de su texto (incluye las de
+        # guion, ej. JA14-7) y se cruzan con los aretes activos.
+        token = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
+        for f in self.query(
+            "SELECT id, tag, ruta, caption, ocr_text FROM fotos "
+            "WHERE animal_id IS NULL AND ruta IS NOT NULL"
+        ):
+            if _es_documento_foto(f):
+                continue
+            palabras: set[str] = set()
+            if f["tag"]:
+                palabras.add(str(f["tag"]).strip().upper())
+            for c in ("caption", "ocr_text", "ruta"):
+                for m in token.findall(str(f[c] or "").upper()):
+                    palabras.add(m)
+                    palabras.update(m.split("-"))
+            for t in palabras:
+                _poner(t, f)
+        return {t: r for t, (_, r) in mejor.items()}
+
     def ultimas_fotos(self, limit: int = 10) -> list[sqlite3.Row]:
         return self.query("SELECT * FROM fotos ORDER BY id DESC LIMIT ?", (limit,))
 

@@ -1992,6 +1992,16 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
         WHERE a.estado = 'ACTIVO'
         GROUP BY pot_actual
     """)
+    try:
+        fotos = db.fotos_principales_activos()
+    except Exception:
+        logger.error("fotos de potreros fallo", exc_info=True)
+        fotos = {}
+
+    def _mini(tag) -> Optional[str]:
+        ruta = fotos.get(str(tag or "").strip().upper())
+        return f"/media/mini/{_ruta_relativa_media(ruta)}" if ruta else None
+
     potreros = []
     for f in filas:
         pid = f["pot_actual"]
@@ -2006,7 +2016,8 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
             "total": res["total"],
             "animales": [
                 {"tag": a["tag"], "nombre": a["nombre"], "sexo": a["sexo"], "edad": a["edad"],
-                 "categoria": a["categoria_sg"], "categoria_desc": a["categoria_desc"]}
+                 "categoria": a["categoria_sg"], "categoria_desc": a["categoria_desc"],
+                 "foto": _mini(a["tag"])}
                 for a in res["animales"]
             ],
         })
