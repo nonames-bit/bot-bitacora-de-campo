@@ -77,6 +77,13 @@
 ]
 ],
 [
+"/api/animal/<tag>/resumen",
+"api_animal_resumen",
+[
+"GET"
+]
+],
+[
 "/api/animal/rectificar-tag",
 "api_animal_rectificar_tag",
 [

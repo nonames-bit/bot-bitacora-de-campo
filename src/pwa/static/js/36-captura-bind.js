@@ -717,6 +717,10 @@
       bindCamposPalpacion();
       bindCamposNitrogeno();
       aplicarDefaultsCaptura();
+      // Resumen del animal debajo del arete (ver 37-resumen-arete.js). En
+      // parto la cría es nueva: solo se resume la madre.
+      bindResumenArete("cap-tag");
+      if (_tipoCapturaActual === "destete") bindResumenArete("cap-cria-tag");
 
       var fTag = document.getElementById("cap-tag");
       if (fTag) {
@@ -1338,6 +1342,7 @@
           .then(function (res) {
             if (res && res.encontrada) {
               fCria.value = res.cria_tag;
+              fCria.dispatchEvent(new Event("change"));
               info.textContent = "Cría encontrada: " + res.cria_tag;
             } else {
               info.textContent = "No se encontró cría activa sin destetar para esta vaca -- escriba el arete manualmente.";

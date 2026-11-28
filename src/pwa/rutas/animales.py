@@ -11,6 +11,7 @@ from ...engine.calidad_datos import avisos_al_guardar as _avisos_al_guardar
 from ...engine.genetic_engine import CATALOGO_RAZAS_PREDEFINIDAS as _CATALOGO_RAZAS_PREDEFINIDAS
 from ...engine.genetic_engine import generar_resumen_zootecnico as _generar_resumen_zootecnico
 from ...engine.genetic_engine import normalizar_nombre_raza as _normalizar_nombre_raza
+from ...engine.resumen_animal import resumen_animal as _resumen_animal
 from ..app import (  # helpers de módulo compartidos (ver src/pwa/app.py)
     _db,
     _error_interno,
@@ -35,6 +36,22 @@ def registrar(app, ctx, h):
         out = datos_ficha(tag, db_path)
         out["rol"] = _rol_actual()
         return jsonify(out)
+
+    @app.get("/api/animal/<tag>/resumen")
+    def api_animal_resumen(tag):
+        """Resumen corto del animal para confirmar el arete en Registrar
+        (edad, estado, preñez, ordeño, potrero, último peso, cría al pie)."""
+        db_r = _db(db_path)
+        try:
+            return jsonify(_resumen_animal(db_r, tag))
+        except Exception:
+            logger.exception("Error al armar el resumen del animal %s", tag)
+            return _error_interno(500)
+        finally:
+            try:
+                db_r.close()
+            except Exception:
+                pass
 
     def _campo_texto(datos, nombre):
         v = datos.get(nombre)

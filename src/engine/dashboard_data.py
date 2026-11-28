@@ -3642,7 +3642,11 @@ def datos_buscar(db: Database, q: str, limite: int = 8) -> dict:
             errores["potreros"] = str(e)
         try:
             filas_a = db.query(
-                """SELECT a.tag, a.nombre, a.sexo, a.raza FROM animales a
+                # fecha_nacimiento y potrero: el resumen del arete en
+                # Registrar los usa sin señal (ver js/37-resumen-arete.js).
+                """SELECT a.tag, a.nombre, a.sexo, a.raza, a.fecha_nacimiento,
+                          COALESCE(p.nombre, p.codigo) AS potrero
+                   FROM animales a LEFT JOIN potreros p ON p.id = a.potrero_id
                    WHERE a.estado = 'ACTIVO' AND a.tag IS NOT NULL
                    ORDER BY a.tag LIMIT 500"""
             )
