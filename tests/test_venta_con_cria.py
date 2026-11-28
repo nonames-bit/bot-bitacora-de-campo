@@ -137,12 +137,13 @@ def test_vaca_seca_no_ofrece_ni_vende_la_cria(client, db_file):
     assert _venta(db_file, "V70H")[0] == "ACTIVO"
 
 
-def test_cria_de_mas_de_9_meses_no_esta_al_pie(db_file):
+def test_cria_grande_sin_destetar_sigue_al_pie(db_file):
+    # Sin límite de edad: si la vaca no se ha preñado la cría sigue al pie
+    # pasado el año (Jaime, 2026-11-28).
     d = Database(db_file)
     try:
         d.registrar_animal("V90", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2018-01-01")
-        d.registrar_parto(vaca_tag="V90", fecha=_hace(300), sexo_cria="MACHO", id_cria_tag="V90M")
-        assert d.cria_activa_de_madre("V90")["tag"] == "V90M"
-        assert d.cria_al_pie_de_madre("V90") is None
+        d.registrar_parto(vaca_tag="V90", fecha=_hace(400), sexo_cria="MACHO", id_cria_tag="V90M")
+        assert d.cria_al_pie_de_madre("V90")["tag"] == "V90M"
     finally:
         d.close()

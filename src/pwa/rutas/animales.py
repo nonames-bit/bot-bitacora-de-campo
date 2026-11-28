@@ -376,7 +376,7 @@ def registrar(app, ctx, h):
         db_c = _db(db_path)
         try:
             # ?al_pie=1 (Venta): además debe seguir al pie (madre no secada
-            # y cría de hasta 9 meses). Destete y Secado no lo usan.
+            # después del parto). Destete y Secado no lo usan.
             if request.args.get("al_pie"):
                 cria = db_c.cria_al_pie_de_madre(vaca)
             else:

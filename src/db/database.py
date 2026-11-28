@@ -1923,26 +1923,20 @@ class Database:
             )
         return mid
 
-    # Una cría deja de estar "al pie" pasados estos días aunque no tenga
-    # destete registrado (Jaime, 2026-11-28: vaca seca con cría de 10 meses
-    # le ofrecía "Vender también la cría").
-    EDAD_MAX_CRIA_AL_PIE_DIAS = 270
-
-    def cria_al_pie_de_madre(self, madre_tag, hoy=None) -> Optional[dict]:
+    def cria_al_pie_de_madre(self, madre_tag) -> Optional[dict]:
         """La cría activa sin destetar de la vaca, solo si de verdad sigue al
-        pie: tiene como mucho 9 meses y la madre no se ha secado después de
-        que nació (una vaca seca ya no está criando). La usa la Venta para
-        ofrecer "Vender también la cría"."""
+        pie: la madre no se ha secado después de que nació (una vaca seca ya
+        no está criando; Jaime, 2026-11-28, vaca A035). No hay límite de edad:
+        la cría se desteta cuando la vaca lleva unos 7 meses de preñez, así
+        que si la vaca no se preña puede tener más de un año al pie. La usa
+        la Venta para ofrecer "Vender también la cría"."""
         cria = self.cria_activa_de_madre(madre_tag)
         if not cria:
             return None
-        hoy = hoy or date.today()
         try:
             nac = date.fromisoformat(str(cria.get("fecha_nacimiento") or "")[:10])
         except ValueError:
             nac = None
-        if nac and (hoy - nac).days > self.EDAD_MAX_CRIA_AL_PIE_DIAS:
-            return None
         madre_id = self.resolve_animal(madre_tag)
         seca = self.query_one(
             "SELECT 1 AS ok FROM secados WHERE animal_id = ? AND fecha >= ? LIMIT 1",
