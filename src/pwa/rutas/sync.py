@@ -404,16 +404,32 @@ def registrar(app, ctx, h):
                     p_motivo = payload.get("motivo")
                     p_notas = payload.get("notas")
                     try:
-                        db_sync.registrar_venta(
-                            animal_tag=p_tag,
-                            fecha=fecha,
-                            comprador=p_comprador,
-                            precio=precio_num,
-                            peso_kg=p_peso,
-                            motivo=p_motivo,
-                            notas=p_notas,
-                            registrado_por=uid,
-                        )
+                        if tipo == "venta" and payload.get("vender_cria"):
+                            # Casilla "Vender también la cría": la cría al pie
+                            # sale en la misma venta, como su propio registro.
+                            db_sync.vender_vaca_con_cria(
+                                vaca_tag=p_tag,
+                                fecha=fecha,
+                                comprador=p_comprador,
+                                precio=precio_num,
+                                precio_cria=payload.get("precio_cria"),
+                                peso_kg=p_peso,
+                                motivo=p_motivo,
+                                notas=p_notas,
+                                cria_tag=payload.get("cria_tag"),
+                                registrado_por=uid,
+                            )
+                        else:
+                            db_sync.registrar_venta(
+                                animal_tag=p_tag,
+                                fecha=fecha,
+                                comprador=p_comprador,
+                                precio=precio_num,
+                                peso_kg=p_peso,
+                                motivo=p_motivo,
+                                notas=p_notas,
+                                registrado_por=uid,
+                            )
                     except ValueError as e:
                         # Animal inexistente o ya fuera del hato: reintentar
                         # no lo arregla, así que se avisa y sale de la cola.

@@ -525,6 +525,15 @@ def avisos_al_guardar(db, tipo: str, tag: str, fecha: Optional[str], datos: Opti
             avisos.append(f"Tiene retiro de carne hasta el {_fc(fin)}"
                           + (f" por {prod['producto']}" if prod and prod["producto"] else "")
                           + ". No debería venderse para sacrificio antes de esa fecha.")
+        if datos.get("vender_cria"):
+            cria = db.cria_al_pie_para_venta(tag, datos.get("cria_tag"))
+            cid = db.animal_id(cria) if cria else None
+            rc = db.query_one("SELECT MAX(fecha_fin_retiro_carne) fin FROM tratamientos WHERE animal_id = ?",
+                              (cid,)) if cid is not None else None
+            fin_c = _f(rc["fin"]) if rc else None
+            if fin_c and fin_c > f:
+                avisos.append(f"La cría {cria} tiene retiro de carne hasta el {_fc(fin_c)}. "
+                              "No debería venderse para sacrificio antes de esa fecha.")
     elif tipo == "palpacion":
         dias = datos.get("dias_gestacion")
         try:
