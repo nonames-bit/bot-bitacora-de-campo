@@ -7605,6 +7605,16 @@
         }
         window.__capToroPendiente = null;
       }
+      // Destete desde la ficha: la cría ya viene resuelta (sirve sin señal).
+      var criaIni = window.__capCriaPendiente || null;
+      if (criaIni) {
+        var elCriaD = document.getElementById("cap-cria-tag");
+        if (elCriaD) {
+          elCriaD.value = criaIni;
+          elCriaD.dispatchEvent(new Event("change"));
+        }
+        window.__capCriaPendiente = null;
+      }
       var ultPot = null;
       try { ultPot = localStorage.getItem("bitacora_ultimo_potrero"); } catch (ePot0) { ultPot = null; }
       if (ultPot) {
@@ -8930,7 +8940,7 @@
 
     // Venta con cría: casilla opcional "Vender también la cría (al pie)".
     // Solo aparece cuando el arete escrito es de una vaca con cría activa
-    // sin destetar (Jaime, 2026-11-28: "solo si la vaca está parida y tiene
+    // sin destetar y con la madre sin secar (Jaime, 2026-11-28: "solo si la vaca está parida y tiene
     // cría"). Sin señal no se puede saber, así que se muestra y el servidor
     // resuelve la cría al sincronizar. El servidor guarda una venta para
     // cada una.
@@ -8966,7 +8976,7 @@
           wrap.style.display = "block";
           return;
         }
-        fetch("/api/cria-activa?vaca=" + encodeURIComponent(vaca))
+        fetch("/api/cria-activa?al_pie=1&vaca=" + encodeURIComponent(vaca))
           .then(function (r) { return r.json(); })
           .then(function (res) {
             if (fVaca.value.trim() !== vaca) return;
@@ -14140,6 +14150,7 @@
     var barraAccionesCampo = "";
     if (stUpper === "ACTIVO") {
       var esHembra = (f.sexo || "").toLowerCase().indexOf("h") === 0;
+      var accManga = f.acciones_manga || {};
       var potreroAnim = (f.potrero && f.potrero !== "Sin potrero asignado") ? f.potrero : "";
 
       barraAccionesCampo = "<div class='ficha-acciones-campo' style='margin:10px 0 12px; padding:10px 12px; background:var(--tarjeta-fondo); border:1px solid var(--borde); border-radius:8px;'>"
@@ -14152,6 +14163,8 @@
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='traslado' data-tag='" + esc(f.tag) + "' data-potrero='" + esc(potreroAnim) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Trasladar a otro potrero'>" + icon("truck", 14) + "Mover</button>"
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='servicio' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Inseminar o registrar monta'>" + icon("sperm", 14) + "Servicio / IA</button>" : "")
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='parto' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar nuevo parto'>" + icon("cowCalf", 14) + "Parto</button>" : "")
+        + (accManga.secar ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='secado' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar que la vaca dejó de ordeñarse'>" + icon("milk", 14) + "Secado</button>" : "")
+        + (accManga.destete ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='destete' data-tag='" + esc(accManga.destete.vaca) + "' data-cria='" + esc(accManga.destete.cria) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Destetar la cría " + esc(accManga.destete.cria) + "'>" + icon("destete", 14) + "Destete</button>" : "")
         + (tipoCapturaPermitido("venta") ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='venta' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px; background:rgba(217,119,6,0.12); color:#D97706; border-color:#D97706;' title='Registrar venta del animal'>" + icon("receipt", 14) + "Vender</button>" : "")
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='muerte' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px; background:rgba(220,38,38,0.08); color:var(--color-rojo-txt); border-color:var(--color-rojo-txt);' title='Registrar baja o muerte'>" + icon("cowSkull", 14) + "Baja</button>"
         + "</div></div>";
@@ -15425,6 +15438,8 @@
         if (toroC) {
           window.__capToroPendiente = toroC;
         }
+        var criaC = elAcc.getAttribute("data-cria") || "";
+        window.__capCriaPendiente = criaC || null;
 
         window.__capPasoInicial = 2;
         _tipoCapturaActual = tipoCap;
