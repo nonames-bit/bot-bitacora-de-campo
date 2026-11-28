@@ -2,6 +2,8 @@
 """Pruebas unitarias para estados fisiológicos y reproductivos zootécnicos."""
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from datetime import date, timedelta
+
 from src.engine.dashboard_data import calcular_estados_zootecnicos
 
 
@@ -13,7 +15,9 @@ def test_calcular_estados_zootecnicos_vaca_recien_parida():
         "edad_str": "4 años",
         "tag": "VACA_01",
         "lactancia": {"del_dias": 20, "estado": "En ordeño"},
-        "ultimo_parto": {"fecha": "2026-08-25"},
+        # Relativa a hoy: con una fecha fija la vaca deja de ser "recién
+        # parida" al pasar los meses y el color cambia de gris a ámbar.
+        "ultimo_parto": {"fecha": (date.today() - timedelta(days=20)).isoformat()},
         "servicios": [],
         "diagnosticos": [],
     }
