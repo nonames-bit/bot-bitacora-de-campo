@@ -2052,6 +2052,12 @@ textarea.ronda-campo { resize: vertical; min-height: 64px; }
 .lightbox-btn-cerrar:hover {
   background: rgba(239, 68, 68, 1);
 }
+/* En el celular los botones del visor bajan a otra fila en vez de salirse
+   de la pantalla (el botón Cerrar quedaba cortado a 390 px). */
+@media (max-width: 520px) {
+  .lightbox-topbar { flex-wrap: wrap; gap: 8px; padding: 6px 0 10px; }
+  .lightbox-acciones { flex-wrap: wrap; justify-content: flex-end; width: 100%; gap: 6px; }
+}
 .lightbox-img-wrap {
   position: relative;
   max-width: 92vw;
@@ -4735,9 +4741,28 @@ button.cap-atajo .svg-icon { margin: 0; }
 .pot-animal:first-child { border-top: 0; }
 .pot-animal[hidden] { display: none; }
 .pot-animal input { width: 24px; height: 24px; flex: none; accent-color: var(--color-verde-txt); }
-.pot-tag { font-weight: 800; font-size: 16px; min-width: 64px; }
-.pot-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; overflow-wrap: anywhere; }
+.pot-tag { font-weight: 800; font-size: 16px; }
+.pot-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 14px; overflow-wrap: anywhere; }
+.pot-cab { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.pot-nom { font-size: 14px; font-weight: 600; }
+.pot-edad { white-space: nowrap; }
 .pot-nombre small { color: var(--texto-suave); font-size: 12px; }
+/* Señas (color, raza, nota): máximo dos renglones para no alargar la lista. */
+.pot-nombre .pot-desc { color: var(--texto); font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pot-foto { flex: none; width: 56px; height: 56px; padding: 0; margin: 0; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; background: var(--color-gris-bg); cursor: zoom-in; }
+.pot-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pot-foto.sin-foto { cursor: default; }
+.pot-foto.sin-foto img, .pot-foto img.bpf-ilus { object-fit: contain; padding: 8px; box-sizing: border-box; opacity: 0.45; }
+.pot-fotos-offline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 12px 0 0; }
+.pot-fotos-offline button { padding: 10px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.pot-fotos-offline small { color: var(--texto-suave); font-size: 12.5px; }
+@media (min-width: 700px) { .pot-foto { width: 64px; height: 64px; } }
+/* En el celular la fila queda: casilla · foto · datos · ojo (sin la palabra "Ficha"). */
+@media (max-width: 480px) {
+  .pot-animal { gap: 10px; padding: 10px 12px; }
+  .pot-ver-ficha { padding: 8px; }
+  .pot-ver-ficha span { display: none; }
+}
 .pot-animal.visto { background: var(--color-verde-bg); }
 .pot-animal.visto .pot-tag { color: var(--color-verde-txt); }
 .pot-borrar { width: 100%; padding: 12px; cursor: pointer; }

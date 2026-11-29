@@ -1840,6 +1840,7 @@ def animales_de_potrero(db: Database, potrero_ref: str | int, hoy: Optional[date
                 FROM traslados WHERE potrero_destino IS NOT NULL
             )
             SELECT a.id_animal, a.tag, a.nombre, a.sexo, a.fecha_nacimiento, a.notas,
+                   a.raza, a.color,
                    COALESCE(a.potrero_id, ut.potrero_destino) as pot_actual,
                    ut.fecha as fecha_ingreso
             FROM animales a
@@ -1856,6 +1857,7 @@ def animales_de_potrero(db: Database, potrero_ref: str | int, hoy: Optional[date
                 FROM traslados WHERE potrero_destino IS NOT NULL
             )
             SELECT a.id_animal, a.tag, a.nombre, a.sexo, a.fecha_nacimiento, a.notas,
+                   a.raza, a.color,
                    COALESCE(a.potrero_id, ut.potrero_destino) as pot_actual,
                    ut.fecha as fecha_ingreso
             FROM animales a
@@ -1952,6 +1954,7 @@ def animales_de_potrero(db: Database, potrero_ref: str | int, hoy: Optional[date
             "dias_en_potrero": dias_pot,
             "dias_texto": f"{dias_pot} d" if dias_pot is not None else "—",
             "fecha_ingreso": str(f["fecha_ingreso"]) if f["fecha_ingreso"] else None,
+            "descripcion": descripcion_corta_animal(f["color"], f["raza"], f["notas"]),
         })
 
     p_dict = dict(p_row) if p_row else {}
@@ -1971,6 +1974,29 @@ def animales_de_potrero(db: Database, potrero_ref: str | int, hoy: Optional[date
         "resumen_categorias": conteo_cat,
         "animales": animales_out,
     }
+
+
+_NOTA_SISTEMA = re.compile(r"\[[^\]]*\]")
+
+
+def descripcion_corta_animal(color, raza, notas, maximo: int = 90) -> str:
+    """Señas para reconocer el animal en el potrero (Jaime, 2026-11-29: "la
+    foto del animal y una pequeña descripción ayudarían al hacer el
+    inventario"): color, raza y la nota escrita a mano, en una línea corta.
+    Las marcas que deja el sistema en las notas ("[Rectificación arete: …]",
+    "[Fusión …]") no describen al animal y se quitan."""
+    partes = []
+    for v in (color, raza):
+        t = " ".join(str(v or "").split())
+        if t and t not in ("—", "-", "S/D") and t.upper() not in (x.upper() for x in partes):
+            partes.append(t)
+    nota = " ".join(_NOTA_SISTEMA.sub(" ", str(notas or "")).split()).strip(" .·-")
+    if nota:
+        partes.append(nota)
+    texto = " · ".join(partes)
+    if len(texto) > maximo:
+        texto = texto[: maximo - 1].rstrip(" ·,.;") + "…"
+    return texto
 
 
 def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
@@ -2017,7 +2043,7 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
             "animales": [
                 {"tag": a["tag"], "nombre": a["nombre"], "sexo": a["sexo"], "edad": a["edad"],
                  "categoria": a["categoria_sg"], "categoria_desc": a["categoria_desc"],
-                 "foto": _mini(a["tag"])}
+                 "foto": _mini(a["tag"]), "desc": a.get("descripcion") or ""}
                 for a in res["animales"]
             ],
         })
