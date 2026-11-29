@@ -50,6 +50,7 @@ def test_vaca_prenada_muestra_prenez(db):
 
 def test_cria_no_muestra_estado_reproductivo(db):
     r = resumen_animal(db, "V10-3")
+    assert r["madre"] == "V10"
     assert r["repro"] is None
     assert r["cria_al_pie"] is None
 

@@ -5094,3 +5094,52 @@ button:active,
 .bpf-usar { width: 100%; min-height: 50px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .bpf-tomar { width: 100%; min-height: 44px; margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .bpf-nota { display: block; margin-top: 6px; font-size: 12.5px; color: var(--texto-suave); text-align: center; }
+/* Saltos desde el resumen (cría, madre, potrero) y ventana flotante. */
+.resumen-arete .ra-salto, .ra-panel .ra-salto {
+  background: none; border: 0; padding: 0; min-height: 0; box-shadow: none;
+  font: inherit; font-weight: 700; color: var(--verde-marca); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.ra-panel-fondo { align-items: flex-end; }
+@media (min-width: 601px) { .ra-panel-fondo { align-items: center; } }
+.ra-panel { max-width: 460px; max-height: 80vh; padding: 0; overflow: hidden; }
+.ra-panel-cab {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  background: var(--verde-marca); color: #fff;
+}
+.ra-panel-titulo { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-panel-btn {
+  background: rgba(255,255,255,0.15); border: 0; color: #fff; font: inherit; font-weight: 700;
+  border-radius: 8px; padding: 6px 10px; min-height: 36px; cursor: pointer; box-shadow: none;
+}
+.ra-panel-cuerpo { padding: 10px 12px; overflow-y: auto; font-size: 13.5px; }
+.ra-panel-cuerpo .ra-linea {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px;
+  background: var(--fondo); border: 1px solid var(--borde); margin-bottom: 6px;
+}
+.ra-panel-cuerpo .ra-linea.ra-alerta { background: var(--color-rojo-bg); color: var(--color-rojo-txt); border-color: transparent; }
+.ra-panel-cuerpo .ra-detalle { max-width: none; }
+.ra-panel .ra-foto { width: 40px; height: 40px; border-radius: 6px; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--verde-marca-pastel, var(--color-verde-bg)); }
+.ra-panel .ra-foto img { width: 100%; height: 100%; object-fit: cover; }
+.ra-panel .ra-foto-ilus img { width: 34px; height: 20px; object-fit: contain; }
+.ra-panel .ra-texto { flex: 1; min-width: 0; }
+.ra-panel .ra-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ra-panel .ra-suave { color: var(--texto-suave); font-size: 12px; }
+.ra-panel .ra-det-fila { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--borde); }
+.ra-panel .ra-det-fila:last-child { border-bottom: none; }
+.ra-panel .ra-det-fila > span { color: var(--texto-suave); }
+.ra-panel .ra-det-fila > b { text-align: right; font-weight: 600; }
+.ra-pot-lista { display: flex; flex-direction: column; gap: 4px; }
+.ra-pot-fila {
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 8px;
+  text-align: left; width: 100%; padding: 8px 10px; border-radius: 8px; min-height: 44px;
+  background: var(--fondo); border: 1px solid var(--borde); color: var(--texto); font: inherit; cursor: pointer; box-shadow: none;
+}
+.ra-pot-fila .ra-flecha { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--texto-suave); }
+.ra-panel-pie { padding: 8px 12px 12px; border-top: 1px solid var(--borde); font-size: 12px; color: var(--texto-suave); display: flex; flex-direction: column; gap: 6px; }
+.ra-btn-ficha { align-self: stretch; justify-content: center; display: inline-flex; align-items: center; gap: 6px; padding: 10px; font-weight: 700; }
+/* Sin el fondo oscuro de hover que los temas ponen a todo <button>. */
+.ra-pot-fila:hover, .ra-pot-fila:focus { background: var(--color-verde-bg); color: var(--texto); }
+.resumen-arete .ra-salto:hover, .ra-panel .ra-salto:hover { background: none; color: var(--verde-marca); }
+.ra-panel-btn:hover { background: rgba(255,255,255,0.28); color: #fff; }
+.resumen-arete .ra-linea:hover { background: var(--superficie); color: var(--texto); }
