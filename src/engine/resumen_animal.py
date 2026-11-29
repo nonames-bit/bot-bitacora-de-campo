@@ -56,6 +56,8 @@ def resumen_animal(db, tag: str) -> dict[str, Any]:
         "ultimo_parto": None,
         "cria_al_pie": None,
         "huerfana_de": (f.get("huerfana") or {}).get("madre"),
+        # Para saltar a la madre desde el resumen (Jaime, 2026-11-28).
+        "madre": (f.get("madre") or {}).get("tag") if isinstance(f.get("madre"), dict) else None,
         "foto": None,
         "baja": None,
     }

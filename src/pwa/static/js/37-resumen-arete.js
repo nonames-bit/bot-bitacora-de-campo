@@ -89,48 +89,161 @@
     return "<div class='ra-det-fila'><span>" + esc(etq) + "</span><b>" + val + "</b></div>";
   }
 
-  // Resumen completo (respuesta de /api/animal/<arete>/resumen).
-  function _resumenHtml(r, guardadoEl) {
-    var titulo = "<b class='ra-tag'>" + esc(r.tag) + (r.nombre ? " · " + esc(r.nombre) : "") + "</b>";
-    if (r.baja) {
-      var txtBaja = r.baja.estado === "MUERTO" ? "MURIÓ" : r.baja.estado;
-      return "<div class='ra-linea ra-alerta'>" + icon("alertTriangle", 15)
-        + "<span>" + titulo + " · <b>" + esc(txtBaja) + "</b>"
-        + (r.baja.fecha ? " el " + esc(fechaCorta(r.baja.fecha)) : "")
-        + ". Ya no está en el hato: revise el arete.</span></div>";
-    }
-    var cat = _categoriaCorta(r.categoria);
+  // Enlace para "saltar" a otro animal o a un potrero sin salir del
+  // registro: abre la ventana flotante de abajo (Jaime, 2026-11-28: "dejar
+  // hacer click sobre la cría e ir a la ficha de la cría, al potrero y así
+  // saltar").
+  function _saltoAnimal(tag, texto) {
+    return "<button type='button' class='ra-salto' data-ra-animal='" + esc(tag) + "'>" + esc(texto || tag) + " ›</button>";
+  }
+  function _saltoPotrero(nombre) {
+    return "<button type='button' class='ra-salto' data-ra-potrero='" + esc(nombre) + "'>" + esc(nombre) + " ›</button>";
+  }
+
+  function _cabeceraHtml(r) {
     var edad = _edadCorta(r.edad);
+    var cat = _categoriaCorta(r.categoria);
     var chips = "";
     if (r.fisio) chips += _chipResumen(r.fisio);
     else if (cat) chips += "<span class='chip gris'>" + esc(cat) + "</span>";
     if (r.repro) chips += _chipResumen(r.repro);
     if (r.en_retiro) chips += "<span class='chip rojo'>En retiro</span>";
     if (r.huerfana_de) chips += "<span class='chip ambar'>Huérfana</span>";
-
-    var linea = "<button type='button' class='ra-linea' aria-expanded='false'>"
-      + _fotoMini(r)
-      + "<span class='ra-texto'>" + titulo
+    return _fotoMini(r)
+      + "<span class='ra-texto'><b class='ra-tag'>" + esc(r.tag) + (r.nombre ? " · " + esc(r.nombre) : "") + "</b>"
       + (edad ? " <span class='ra-suave'>· " + esc(edad) + "</span>" : "")
-      + "<span class='ra-chips'>" + chips + "</span></span>"
-      + "<span class='ra-flecha' aria-hidden='true'>▾</span>"
-      + "</button>";
+      + "<span class='ra-chips'>" + chips + "</span></span>";
+  }
 
+  function _bajaHtml(r) {
+    var txtBaja = r.baja.estado === "MUERTO" ? "MURIÓ" : r.baja.estado;
+    return "<div class='ra-linea ra-alerta'>" + icon("alertTriangle", 15)
+      + "<span><b class='ra-tag'>" + esc(r.tag) + (r.nombre ? " · " + esc(r.nombre) : "") + "</b> · <b>" + esc(txtBaja) + "</b>"
+      + (r.baja.fecha ? " el " + esc(fechaCorta(r.baja.fecha)) : "")
+      + ". Ya no está en el hato.</span></div>";
+  }
+
+  function _detalleHtml(r, guardadoEl) {
     var det = "";
     det += _filaDet("Sexo / raza", esc([_sexoCorto(r.sexo), r.raza].filter(Boolean).join(" · ")));
-    det += _filaDet("Categoría", esc(cat));
+    det += _filaDet("Categoría", esc(_categoriaCorta(r.categoria)));
     det += _filaDet("Edad", esc(r.edad || ""));
     if (r.fisio) det += _filaDet("Estado", esc(r.fisio.texto));
     if (r.repro) det += _filaDet("Reproducción", esc(r.repro.texto));
-    det += _filaDet("Potrero", esc(r.potrero || "Sin potrero asignado"));
+    det += _filaDet("Potrero", r.potrero ? _saltoPotrero(r.potrero) : "Sin potrero asignado");
     if (r.ultimo_peso) det += _filaDet("Último peso", esc(r.ultimo_peso.kg + " kg") + (r.ultimo_peso.fecha ? " <span class='ra-suave'>(" + esc(fechaCorta(r.ultimo_peso.fecha)) + ")</span>" : ""));
     if (r.ultimo_parto) det += _filaDet("Último parto", esc(fechaCorta(r.ultimo_parto)));
-    if (r.cria_al_pie) det += _filaDet("Cría al pie", esc(r.cria_al_pie));
-    if (r.huerfana_de) det += _filaDet("Madre", esc(r.huerfana_de) + " (murió)");
+    if (r.cria_al_pie) det += _filaDet("Cría al pie", _saltoAnimal(r.cria_al_pie));
+    if (r.madre) det += _filaDet("Madre", _saltoAnimal(r.madre) + (r.huerfana_de ? " <span class='ra-suave'>(murió)</span>" : ""));
     if (r.en_retiro) det += _filaDet("Retiro", "<span style='color:var(--color-rojo-txt);'>Tiene retiro de leche o carne vigente</span>");
     if (guardadoEl) det += "<div class='ra-suave' style='margin-top:4px;'>Sin señal: datos guardados " + esc(guardadoEl) + ".</div>";
-    return linea + "<div class='ra-detalle' hidden>" + det + "</div>";
+    return det;
   }
+
+  // Resumen completo (respuesta de /api/animal/<arete>/resumen).
+  function _resumenHtml(r, guardadoEl) {
+    if (r.baja) return _bajaHtml(r).replace("Ya no está en el hato.", "Ya no está en el hato: revise el arete.");
+    var linea = "<button type='button' class='ra-linea' aria-expanded='false'>"
+      + _cabeceraHtml(r)
+      + "<span class='ra-flecha' aria-hidden='true'>▾</span>"
+      + "</button>";
+    return linea + "<div class='ra-detalle' hidden>" + _detalleHtml(r, guardadoEl) + "</div>";
+  }
+
+  // -----------------------------------------------------------------------
+  // Ventana flotante para "saltar" (cría, madre, potrero y sus animales)
+  // ENCIMA del registro: el formulario queda tal cual debajo, con lo que ya
+  // se escribió. "‹ Atrás" vuelve al paso anterior dentro de la ventana; la
+  // X (o el botón atrás del celular) la cierra y deja el registro como
+  // estaba. "Abrir ficha completa" sí sale del registro.
+  // -----------------------------------------------------------------------
+  var _raPila = [];
+
+  function _raCerrarPanel() {
+    _raPila = [];
+    var ov = document.getElementById("ra-panel");
+    if (ov) ov.remove();
+  }
+
+  function _raAbrir(paso) {
+    _raPila.push(paso);
+    _raPintarPanel();
+  }
+
+  function _raPintarPanel() {
+    var paso = _raPila[_raPila.length - 1];
+    if (!paso) { _raCerrarPanel(); return; }
+    var ov = document.getElementById("ra-panel");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "ra-panel";
+      ov.className = "modal-overlay ra-panel-fondo";
+      ov.addEventListener("click", function (e) {
+        if (e.target === ov) { _raCerrarPanel(); return; }
+        var atras = e.target.closest("[data-ra-atras]");
+        if (atras) { _raPila.pop(); _raPintarPanel(); return; }
+        if (e.target.closest("[data-ra-cerrar]")) { _raCerrarPanel(); return; }
+        var fichaBtn = e.target.closest("[data-ra-ficha]");
+        if (fichaBtn) {
+          var t = fichaBtn.getAttribute("data-ra-ficha");
+          _raCerrarPanel();
+          abrirFichaDesdeTag(t);
+        }
+      });
+      document.body.appendChild(ov);
+    }
+    var hayAtras = _raPila.length > 1;
+    // El botón atrás del celular cierra la capa con el primer
+    // ".modal-cerrar" (ver cerrarCapaAbierta): con historial es "Atrás".
+    var cab = "<div class='ra-panel-cab'>"
+      + (hayAtras ? "<button type='button' class='ra-panel-btn modal-cerrar' data-ra-atras aria-label='Atrás'>‹ Atrás</button>" : "")
+      + "<b class='ra-panel-titulo'>" + esc(paso.tipo === "potrero" ? "Potrero " + paso.ref : "Animal " + paso.ref) + "</b>"
+      + "<button type='button' class='ra-panel-btn" + (hayAtras ? "" : " modal-cerrar") + "' data-ra-cerrar aria-label='Cerrar'>" + icon("xmark", 16) + "</button>"
+      + "</div>";
+    ov.innerHTML = "<div class='modal-contenido ra-panel' role='dialog' aria-modal='true'>" + cab
+      + "<div class='ra-panel-cuerpo'><div class='ra-suave'>Cargando…</div></div>"
+      + "<div class='ra-panel-pie'>Su registro sigue abierto debajo, con lo que ya escribió.</div></div>";
+    var cuerpo = ov.querySelector(".ra-panel-cuerpo");
+    var pie = ov.querySelector(".ra-panel-pie");
+    var url = paso.tipo === "potrero"
+      ? "/api/potrero/" + encodeURIComponent(paso.ref) + "/animales"
+      : "/api/animal/" + encodeURIComponent(paso.ref) + "/resumen";
+    fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+      if (_raPila[_raPila.length - 1] !== paso) return;
+      if (d && d._offline) { cuerpo.innerHTML = "<div class='ra-suave'>Sin señal: esto se puede ver cuando vuelva la señal.</div>"; return; }
+      if (paso.tipo === "potrero") {
+        var lista = (d && d.animales) || [];
+        if (!lista.length) { cuerpo.innerHTML = "<div class='ra-suave'>" + esc((d && d.error) || "No hay animales activos en este potrero.") + "</div>"; return; }
+        cuerpo.innerHTML = "<div class='ra-suave' style='margin-bottom:6px;'>" + lista.length + (lista.length === 1 ? " animal activo" : " animales activos") + ". Toque uno para ver su resumen.</div>"
+          + "<div class='ra-pot-lista'>" + lista.map(function (a) {
+            var desc = [a.categoria_desc, a.edad && a.edad !== "S/D" ? a.edad : ""].filter(Boolean).join(" · ");
+            return "<button type='button' class='ra-pot-fila' data-ra-animal='" + esc(a.tag) + "'>"
+              + "<b>" + esc(a.tag) + (a.nombre && a.nombre !== "—" ? " · " + esc(a.nombre) : "") + "</b>"
+              + "<span class='ra-suave'>" + esc(desc) + "</span><span class='ra-flecha'>›</span></button>";
+          }).join("") + "</div>";
+        return;
+      }
+      if (!d || !d.existe) { cuerpo.innerHTML = "<div class='ra-suave'>No hay ningún animal con el arete " + esc(paso.ref) + ".</div>"; return; }
+      cuerpo.innerHTML = (d.baja ? _bajaHtml(d) : "<div class='ra-linea ra-linea-fija'>" + _cabeceraHtml(d) + "</div>")
+        + "<div class='ra-detalle'>" + _detalleHtml(d) + "</div>";
+      pie.innerHTML = "<button type='button' class='tema-btn ra-btn-ficha' data-ra-ficha='" + esc(d.tag) + "'>" + icon("cow", 14) + " Abrir ficha completa</button>"
+        + "<div class='ra-suave'>La ficha completa sale del registro. Para volver sin perder lo escrito, use la X.</div>";
+    }).catch(function () {
+      if (_raPila[_raPila.length - 1] === paso) cuerpo.innerHTML = "<div class='ra-suave'>Sin señal: esto se puede ver cuando vuelva la señal.</div>";
+    });
+  }
+
+  // Un solo escuchador para todos los enlaces de salto (resumen debajo del
+  // arete y dentro de la ventana flotante).
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-ra-animal], [data-ra-potrero]");
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var tag = el.getAttribute("data-ra-animal");
+    if (tag) _raAbrir({ tipo: "animal", ref: tag });
+    else _raAbrir({ tipo: "potrero", ref: el.getAttribute("data-ra-potrero") });
+  }, true);
 
   // Sin señal y sin copia del resumen: lo básico de la lista del hato.
   function _resumenBasicoHtml(a) {
