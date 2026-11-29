@@ -67,6 +67,11 @@
         + estado + "</button>";
     });
     h += "</div>";
+    var nFotos = _potConFoto();
+    if (nFotos) {
+      h += "<div class='pot-fotos-offline'><button type='button' class='tema-btn' id='pot-descargar-fotos'>" + icon("download", 15)
+        + "Guardar fotos para usar sin señal</button><small id='pot-descargar-estado'>" + nFotos + " animales con foto.</small></div>";
+    }
     return h + _potHtmlHistorial(null, 10);
   }
 
@@ -139,6 +144,33 @@
     mostrarToast(sinSenal ? "Conteo guardado. Se envía cuando haya señal." : "Conteo guardado.", "verde");
   }
 
+  // Foto pequeña para reconocer el animal mientras se cuenta (Jaime,
+  // 2026-11-29). Es la misma miniatura de "Buscar por foto": el celular la
+  // guarda al verla con señal o con "Guardar fotos para usar sin señal".
+  // Tocarla la muestra en grande; sin foto queda el dibujo del animal.
+  function _potHtmlFoto(a) {
+    if (!a.foto) {
+      return "<span class='pot-foto sin-foto' aria-hidden='true'><img src='" + esc(_bpfIlustracion(a)) + "' alt=''></span>";
+    }
+    return "<button type='button' class='pot-foto' data-foto='" + esc(a.foto) + "' data-tag='" + esc(a.tag) + "' aria-label='Ver foto de " + esc(a.tag) + "'>"
+      + "<img src='" + esc(a.foto) + "' alt='' loading='lazy' data-bpf-ilus='" + esc(_bpfIlustracion(a)) + "'></button>";
+  }
+
+  // "Vaca Parida (en ordeño)" -> "Vaca Parida": la fila cabe en un renglón
+  // del celular y deja sitio a las señas.
+  function _potCategoriaCorta(a) {
+    var c = String(a.categoria_desc || a.categoria || "");
+    return c.replace(/\s*\([^)]*\)\s*$/, "") || c;
+  }
+
+  function _potConFoto() {
+    var n = 0;
+    ((_potListado && _potListado.potreros) || []).forEach(function (p) {
+      p.animales.forEach(function (a) { if (a.foto) n++; });
+    });
+    return n;
+  }
+
   function _renderPotreroDetalle(p) {
     var m = _potMarcas[String(p.id)] || {};
     var vistos = _potVistos(p);
@@ -159,10 +191,13 @@
       var visto = !!m[a.tag];
       var nombre = a.nombre && a.nombre !== "—" ? a.nombre : "";
       h += "<label class='pot-animal" + (visto ? " visto" : "") + "' data-tag='" + esc(a.tag) + "' data-busca='"
-        + esc((a.tag + " " + nombre).toLowerCase()) + "'" + (_potSoloFaltan && visto ? " hidden" : "") + ">"
+        + esc((a.tag + " " + nombre + " " + (a.desc || "")).toLowerCase()) + "'" + (_potSoloFaltan && visto ? " hidden" : "") + ">"
         + "<input type='checkbox' data-tag='" + esc(a.tag) + "'" + (visto ? " checked" : "") + ">"
-        + "<span class='pot-tag'>" + esc(a.tag) + "</span>"
-        + "<span class='pot-nombre'>" + esc(nombre) + "<small>" + esc(a.categoria_desc || a.categoria || "") + (a.edad && a.edad !== "S/D" ? " · " + esc(a.edad) : "") + "</small></span>"
+        + _potHtmlFoto(a)
+        + "<span class='pot-nombre'><span class='pot-cab'><span class='pot-tag'>" + esc(a.tag) + "</span>"
+        + (nombre ? "<span class='pot-nom'>" + esc(nombre) + "</span>" : "") + "</span>"
+        + "<small>" + esc(_potCategoriaCorta(a)) + (a.edad && a.edad !== "S/D" ? " · <span class='pot-edad'>" + esc(a.edad) + "</span>" : "") + "</small>"
+        + (a.desc ? "<small class='pot-desc'>" + esc(a.desc) + "</small>" : "") + "</span>"
         + "<button type='button' class='pot-ver-ficha' data-tag='" + esc(a.tag) + "' aria-label='Ver ficha de " + esc(a.tag) + "'>"
         + icon("eye", 16) + "<span>Ficha</span></button>"
         + "</label>";
@@ -223,6 +258,23 @@
         abrirFichaDesdeTag(_potVolverTag);
         _potMostrarVolver();
       });
+    });
+    // La foto se abre en grande sin marcar ni desmarcar al animal.
+    qa(".pot-foto[data-foto]", vista).forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var mini = b.getAttribute("data-foto");
+        var img = b.querySelector("img");
+        // Sin señal la grande puede no estar guardada: se usa la miniatura.
+        var src = navigator.onLine === false ? mini : mini.replace("/media/mini/", "/media/");
+        if (img && img.classList.contains("bpf-ilus")) return; // no cargó la foto
+        mostrarLightbox(src, b.getAttribute("data-tag"));
+      });
+    });
+    var descFotos = vista.querySelector("#pot-descargar-fotos");
+    if (descFotos) descFotos.addEventListener("click", function () {
+      descargarMiniaturas(_potListado, descFotos, document.getElementById("pot-descargar-estado"));
     });
     var aInv = vista.querySelector(".pot-a-inventario");
     if (aInv) aInv.addEventListener("click", function () {

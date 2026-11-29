@@ -197,11 +197,15 @@
   // Descarga todas las miniaturas: el service worker las guarda aparte y
   // sobreviven a las actualizaciones de la app.
   function _bpfDescargarTodas(btn) {
+    descargarMiniaturas(_bpfDatos, btn, document.getElementById("bpf-descargar-estado"));
+  }
+
+  // También la usa "Contar por potrero" (49-potreros-campo.js).
+  function descargarMiniaturas(datos, btn, est) {
     var urls = [];
-    ((_bpfDatos && _bpfDatos.potreros) || []).forEach(function (p) {
+    ((datos && datos.potreros) || []).forEach(function (p) {
       p.animales.forEach(function (a) { if (a.foto) urls.push(a.foto); });
     });
-    var est = document.getElementById("bpf-descargar-estado");
     if (navigator.onLine === false) {
       if (est) est.textContent = "Necesita señal para guardar las fotos.";
       return;
@@ -210,6 +214,9 @@
     var hechas = 0, fallos = 0, i = 0;
     function siguiente() {
       if (i >= urls.length) {
+        // Las otras dos descargas pueden seguir en camino: el aviso de
+        // "Listo" sale solo cuando terminó la última.
+        if (hechas < urls.length) return;
         btn.disabled = false;
         if (est) est.textContent = fallos
           ? "Listo: " + (hechas - fallos) + " fotos guardadas, " + fallos + " no se pudieron bajar."

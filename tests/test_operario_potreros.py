@@ -138,3 +138,25 @@ def test_app_js_conteo_con_ficha_e_inventario():
     assert "data-accion='ir-conteo-potreros'" in js  # botón en Inventario
     assert "pot-ver-ficha" in js and "btn-volver-conteo" in js
     assert 'enviarEventoLt("conteo_potrero"' in js
+
+
+def test_conteo_trae_senas_cortas_del_animal(tmp_path):
+    """Jaime (2026-11-29): en el conteo debe salir la foto y una pequeña
+    descripción para reconocer al animal. Color, raza y la nota escrita a
+    mano; las marcas del sistema en las notas no se muestran."""
+    from src.engine.dashboard_data import descripcion_corta_animal
+
+    _, db_path = _setup(tmp_path)
+    db = Database(db_path)
+    try:
+        db.execute("UPDATE animales SET color = 'Negra con blanco', raza = 'Holstein', "
+                   "notas = 'Cacho partido izquierdo\n[Rectificación arete: 7 -> 47 (usuario 1)]' WHERE tag = '47'")
+        d = listado_potreros(db)
+    finally:
+        db.close()
+    animales = {a["tag"]: a for p in d["potreros"] for a in p["animales"]}
+    assert animales["47"]["desc"] == "Negra con blanco · Holstein · Cacho partido izquierdo"
+    assert animales["50"]["desc"] == ""  # sin datos: no sale línea
+    larga = descripcion_corta_animal("Roja", None, "x" * 200)
+    assert len(larga) <= 90 and larga.endswith("…")
+    assert descripcion_corta_animal("", "", "[Fusión por rectificación de chapeta: 1 -> 2]") == ""
