@@ -240,7 +240,9 @@ CREATE TABLE IF NOT EXISTS fotos (
     caption TEXT,
     user_id INTEGER,
     notas TEXT,
-    ocr_text TEXT
+    ocr_text TEXT,
+    vista TEXT,
+    principal INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS import_sg_historial (

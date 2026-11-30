@@ -269,7 +269,15 @@
         // Sin señal la grande puede no estar guardada: se usa la miniatura.
         var src = navigator.onLine === false ? mini : mini.replace("/media/mini/", "/media/");
         if (img && img.classList.contains("bpf-ilus")) return; // no cargó la foto
-        mostrarLightbox(src, b.getAttribute("data-tag"));
+        // Si tiene fotos de otros lados, el visor las muestra abajo para pasar de una a otra.
+        var tagF = b.getAttribute("data-tag"), animal = null;
+        ((_potListado && _potListado.potreros) || []).forEach(function (p) {
+          (p.animales || []).forEach(function (x) { if (String(x.tag) === String(tagF)) animal = x; });
+        });
+        var lados = animal ? fotosLadosAnimal(animal).map(function (l) {
+          return { src: navigator.onLine === false ? l.foto : l.foto.replace("/media/mini/", "/media/"), mini: l.foto, etiqueta: l.etiqueta };
+        }) : [];
+        mostrarLightbox(src, tagF, lados);
       });
     });
     var descFotos = vista.querySelector("#pot-descargar-fotos");

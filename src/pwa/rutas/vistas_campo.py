@@ -80,6 +80,29 @@ def registrar(app, ctx, h):
         out["rol"] = _rol_actual()
         return jsonify(out)
 
+    @app.get("/api/indicadores/mensual")
+    def api_indicadores_mensual():
+        """Gráficas mes a mes de Indicadores (leche, preñez, peso, partos).
+        Se piden solo al tocar "Ver gráficas mes a mes". Solo OWNER y ADMIN."""
+        if _rol_actual() not in ("OWNER", "ADMIN", "ADMINISTRADOR"):
+            return jsonify({"error": "Solo el propietario o un administrador ven los indicadores."}), 403
+        try:
+            from ...engine.indicadores import series_mensuales
+        except ImportError:  # ejecución directa
+            from src.engine.indicadores import series_mensuales  # type: ignore
+        db = _db(db_path)
+        try:
+            out = series_mensuales(db)
+        except Exception:
+            logger.exception("api_indicadores_mensual fallo")
+            return _error_interno()
+        finally:
+            try:
+                db.close()
+            except Exception:
+                pass
+        return jsonify(out)
+
     @app.get("/api/carne")
     def api_carne():
         """Reportes de carne estilo Software Ganadero (solo lectura, PWA)."""
