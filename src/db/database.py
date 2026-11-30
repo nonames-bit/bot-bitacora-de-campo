@@ -121,6 +121,15 @@ _PREFIJOS_DOCUMENTO = ("factura_", "recibo_")
 _RE_CAPTION_DOCUMENTO = re.compile(r"\b(factura|recibo)s?\b", re.IGNORECASE)
 
 
+def _es_principal(fila) -> int:
+    """1 si la foto está marcada como principal del animal (columna nueva:
+    filas viejas o consultas sin la columna cuentan como 0)."""
+    try:
+        return 1 if fila["principal"] == 1 else 0
+    except (IndexError, KeyError):
+        return 0
+
+
 def _es_documento_foto(fila) -> bool:
     """True si la fila de ``fotos`` es una factura o un recibo (evidencia de
     gasto/ingreso/leche guardada por la PWA, el correo o Telegram), no una
@@ -351,6 +360,10 @@ class Database:
         for col in ("hierro", "chip", "color"):
             self._asegurar_columna("animales", col, "TEXT")
         self._asegurar_columna("fotos", "ocr_text", "TEXT")
+        # Galería por lados (Jaime, 2026-11-30): de qué lado es la foto
+        # (IZQ, DER, CARA, ATRAS; NULL = sin lado) y cuál es la principal.
+        self._asegurar_columna("fotos", "vista", "TEXT")
+        self._asegurar_columna("fotos", "principal", "INTEGER")
         self._asegurar_columna("manejos", "responsable", "TEXT")
         # Mensajes directos uno a uno en el chat del equipo (NULL = canal general).
         self._asegurar_columna("mensajes_equipo", "para_user_id", "INTEGER")
@@ -3207,15 +3220,58 @@ class Database:
 
 
     def registrar_foto(self, ruta: str, animal_tag=None, fecha=None,
-                       caption=None, user_id=None, notas=None, ocr_text=None) -> int:
+                       caption=None, user_id=None, notas=None, ocr_text=None,
+                       vista=None) -> int:
         tag_str = str(animal_tag).strip() if animal_tag else None
         animal_id = self.resolve_animal(tag_str, crear=True) if tag_str else None
         fecha_iso = iso(fecha) or date.today().isoformat()
-        return self.insert("fotos", dict(
+        datos = dict(
             animal_id=animal_id, tag=tag_str, fecha=fecha_iso,
             ruta=ruta, caption=caption, user_id=user_id, notas=notas,
             ocr_text=ocr_text,
-        ))
+        )
+        if vista:
+            datos["vista"] = vista
+        return self.insert("fotos", datos)
+
+    # Lados de la galería del animal, en el orden en que se muestran.
+    VISTAS_FOTO = ("IZQ", "DER", "CARA", "ATRAS")
+
+    def marcar_foto_principal(self, animal_id: int, foto_id: int) -> bool:
+        """Deja ``foto_id`` como la foto principal del animal (la de la
+        ficha, Buscar por foto y Contar por potrero). Solo una por animal."""
+        fila = self.query_one("SELECT id FROM fotos WHERE id = ? AND animal_id = ?", (foto_id, animal_id))
+        if not fila:
+            return False
+        self.conn.execute("UPDATE fotos SET principal = 0 WHERE animal_id = ? AND COALESCE(principal, 0) = 1", (animal_id,))
+        self.conn.execute("UPDATE fotos SET principal = 1 WHERE id = ?", (foto_id,))
+        self.conn.commit()
+        return True
+
+    def fijar_principal_actual(self, animal_id: int) -> None:
+        """Antes de guardar una foto de otro lado (derecho, cara, atrás):
+        si el animal no tiene principal marcada, se marca la que hoy hace de
+        principal (la más reciente), para que la foto nueva no la reemplace."""
+        if self.query_one("SELECT 1 AS ok FROM fotos WHERE animal_id = ? AND principal = 1", (animal_id,)):
+            return
+        actual = self.fotos_de(animal_id, limit=1)
+        if actual:
+            self.marcar_foto_principal(animal_id, actual[0]["id"])
+
+    def fotos_vistas_activos(self) -> dict[str, dict[str, str]]:
+        """Foto más reciente de cada lado de los animales ACTIVOS:
+        ``{ARETE_MAYÚSCULAS: {"IZQ": ruta, "CARA": ruta, ...}}``. Para ver
+        los otros lados en Buscar por foto y Contar por potrero."""
+        out: dict[str, dict[str, str]] = {}
+        for f in self.query(
+            "SELECT a.tag, f.vista, f.ruta FROM fotos f JOIN animales a ON a.id_animal = f.animal_id "
+            "WHERE a.estado = 'ACTIVO' AND a.tag IS NOT NULL AND f.ruta IS NOT NULL "
+            "AND f.vista IS NOT NULL ORDER BY f.id"
+        ):
+            vista = str(f["vista"] or "").upper()
+            if vista in self.VISTAS_FOTO:
+                out.setdefault(str(f["tag"]).strip().upper(), {})[vista] = f["ruta"]
+        return out
 
     def vincular_fotos_huerfanas(self) -> int:
         """Vincula fotos existentes donde tag o animal_id sea NULL si el caption, ocr o ruta tiene un tag reconocible."""
@@ -3292,7 +3348,8 @@ class Database:
                     patron.search(str(f[c] or "").upper()) for c in ("caption", "ocr_text", "ruta")
                 ):
                     candidatas[f["id"]] = f
-        return sorted(candidatas.values(), key=lambda f: f["id"], reverse=True)[:limit]
+        # La principal marcada va primero; después, de la más nueva a la más vieja.
+        return sorted(candidatas.values(), key=lambda f: (_es_principal(f), f["id"]), reverse=True)[:limit]
 
     def fotos_principales_activos(self) -> dict[str, str]:
         """Foto más reciente de cada animal ACTIVO: ``{ARETE_MAYÚSCULAS: ruta}``.
@@ -3310,14 +3367,15 @@ class Database:
         if not activos:
             return {}
         por_id = {v: k for k, v in activos.items()}
-        mejor: dict[str, tuple[int, str]] = {}
+        mejor: dict[str, tuple[tuple[int, int], str]] = {}
 
         def _poner(tag: str, fila) -> None:
-            if tag in activos and (tag not in mejor or fila["id"] > mejor[tag][0]):
-                mejor[tag] = (fila["id"], fila["ruta"])
+            clave = (_es_principal(fila), fila["id"])
+            if tag in activos and (tag not in mejor or clave > mejor[tag][0]):
+                mejor[tag] = (clave, fila["ruta"])
 
         for f in self.query(
-            "SELECT f.id, f.animal_id, f.ruta, f.caption FROM fotos f "
+            "SELECT f.id, f.animal_id, f.ruta, f.caption, f.principal FROM fotos f "
             "JOIN animales a ON a.id_animal = f.animal_id "
             "WHERE a.estado = 'ACTIVO' AND f.ruta IS NOT NULL"
         ):

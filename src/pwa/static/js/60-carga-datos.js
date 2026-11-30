@@ -443,6 +443,10 @@
           window.iniciarCapturaFotoAnimal(fTag);
         }
       }
+      else if (acc === "gal-toggle" || acc === "gal-ver" || acc === "gal-tomar" || acc === "gal-principal") {
+        e.preventDefault();
+        galeriaAccion(acc, elAcc);
+      }
       else if (acc === "editar-composicion-raza") {
         var cTag = elAcc.getAttribute("data-tag") || (window.__ultimaFicha && window.__ultimaFicha.tag) || "";
         mostrarModalComposicionRacial(cTag);

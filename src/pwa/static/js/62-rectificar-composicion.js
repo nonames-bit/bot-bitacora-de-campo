@@ -1,6 +1,9 @@
   /* ---------- Subida y Actualización de Foto de Perfil de Animal ---------- */
-  function iniciarCapturaFotoAnimal(tag) {
+  // opts.vista: lado de la galería (IZQ, DER, CARA, ATRAS); sin lado es la
+  // foto de perfil de siempre.
+  function iniciarCapturaFotoAnimal(tag, opts) {
     window.iniciarCapturaFotoAnimal = iniciarCapturaFotoAnimal;
+    opts = opts || {};
     if (!tag) {
       tag = (window.__ultimaFicha && window.__ultimaFicha.tag) || "";
     }
@@ -56,7 +59,8 @@
             nombre: file.name || ("foto_" + tag + ".jpg"),
             tam_kb: tamKb,
             ancho: width,
-            alto: height
+            alto: height,
+            vista: opts.vista || ""
           });
         };
         img.src = ev.target.result;
@@ -72,11 +76,12 @@
     window.mostrarModalSubirFotoAnimal = mostrarModalSubirFotoAnimal;
     var overlay = document.getElementById("subir-foto-animal-modal");
     if (overlay) overlay.remove();
+    var lado = fotoData.vista && window.__galLado ? window.__galLado(fotoData.vista) : null;
 
     var html = "<div id='subir-foto-animal-modal' class='modal-overlay' style='display:flex; align-items:center; justify-content:center; z-index:1050;'>"
       + "<div class='modal-contenido' style='max-width:440px; width:92%; max-height:92vh; overflow-y:auto;'>"
       + "<div class='modal-header' style='display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--borde);'>"
-      + "<b style='display:inline-flex; align-items:center; gap:6px; font-size:15px;'>" + icon("camera", 17) + "Foto de Perfil · Animal " + esc(tag) + "</b>"
+      + "<b style='display:inline-flex; align-items:center; gap:6px; font-size:15px;'>" + icon("camera", 17) + (lado ? "Foto " + esc(lado.largo.toLowerCase()) + " · " + esc(tag) : "Foto de Perfil · Animal " + esc(tag)) + "</b>"
       + "<button type='button' class='modal-cerrar' id='btn-cerrar-foto-modal' style='background:none; font-size:18px; cursor:pointer;' aria-label='Cerrar'>" + icon("xmark", 16) + "</button>"
       + "</div>"
       + "<form id='form-subir-foto-animal' style='padding:16px; display:flex; flex-direction:column; gap:12px;'>"
@@ -87,8 +92,9 @@
       + "<span>" + fotoData.ancho + " × " + fotoData.alto + " px</span>"
       + "</div>"
       + "</div>"
+      + (lado ? "<p class='aviso' style='margin:0; font-size:12.5px;'>" + icon("camera", 13) + esc(lado.consejo) + " Si no quedó así, toque «Tomar otra».</p>" : "")
       + "<label style='display:block; font-size:12.5px; font-weight:600;'>Descripción / Nota (opcional)"
-      + "<input id='inp-foto-caption' value='Foto de perfil · " + esc(tag) + "' maxlength='120' style='width:100%; padding:9px; border-radius:6px; border:1px solid var(--borde-fuerte); margin-top:3px; box-sizing:border-box;'>"
+      + "<input id='inp-foto-caption' value='" + esc(lado ? lado.largo + " · " + tag : "Foto de perfil · " + tag) + "' maxlength='120' style='width:100%; padding:9px; border-radius:6px; border:1px solid var(--borde-fuerte); margin-top:3px; box-sizing:border-box;'>"
       + "</label>"
       + "<p id='foto-form-error' class='aviso' style='display:none; color:var(--color-rojo-txt); background:var(--color-rojo-bg); padding:8px 10px; border-radius:6px;'></p>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;'>"
@@ -120,7 +126,7 @@
     if (btnOtra) {
       btnOtra.addEventListener("click", function () {
         cerrar();
-        iniciarCapturaFotoAnimal(tag);
+        iniciarCapturaFotoAnimal(tag, { vista: fotoData.vista || "" });
       });
     }
 
@@ -142,7 +148,8 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           foto_base64: fotoData.base64,
-          caption: caption || ("Foto de perfil · " + tag)
+          caption: caption || ("Foto de perfil · " + tag),
+          vista: fotoData.vista || ""
         })
       }).then(function (r) {
         return r.json().then(function (d) { return { status: r.status, body: d }; });
@@ -158,35 +165,17 @@
 
           var nuevaUrl = res.body.url;
           try {
-            document.dispatchEvent(new CustomEvent("foto-animal-guardada", { detail: { tag: tag, url: nuevaUrl } }));
+            document.dispatchEvent(new CustomEvent("foto-animal-guardada", { detail: { tag: tag, url: nuevaUrl, vista: fotoData.vista || "" } }));
           } catch (eEv) {}
-          var hoy = new Date().toISOString().slice(0, 10);
-          var nuevaFotoObj = { url: nuevaUrl, caption: caption, fecha: hoy };
-
-          if (window.__ultimaFicha && String(window.__ultimaFicha.tag).toUpperCase() === String(tag).toUpperCase()) {
-            if (!Array.isArray(window.__ultimaFicha.fotos)) {
-              window.__ultimaFicha.fotos = [];
-            }
-            window.__ultimaFicha.fotos.unshift(nuevaFotoObj);
-          }
-
-          // Actualizar avatar en vivo en el DOM
-          var avatarWrap = document.querySelector(".ficha-avatar-wrap");
-          if (avatarWrap) {
-            avatarWrap.innerHTML = "<div class='foto-card-mini' title='Toca para agrandar' style='cursor:zoom-in; position:relative; border-radius:8px; overflow:hidden;'>"
-              + "<img class='avatar zoomable-img' src='" + esc(nuevaUrl) + "' alt='Foto principal " + esc(tag) + "' style='width:64px; height:64px; border-radius:8px; object-fit:cover; display:block;' data-onerror-hide='parent'>"
-              + "<div style='position:absolute; bottom:2px; right:2px; background:rgba(0,0,0,0.65); border-radius:3px; padding:2px 3px; color:#fff; display:flex; align-items:center; pointer-events:none;'>" + icon("search", 10) + "</div>"
-              + "</div>";
-          }
-
-          // Actualizar galería de fotos en pestaña General si está visible
-          var fotosWrap = document.querySelector(".fotos-wrap");
-          if (fotosWrap) {
-            var nuevaCardHtml = "<div class='foto-card' title='Toca para agrandar imagen'>"
-              + "<img class='zoomable-img' src='" + esc(nuevaUrl) + "' alt='Foto nueva · " + esc(tag) + "' loading='lazy' style='max-height:175px; width:auto; border-radius:8px; object-fit:cover; display:block;' data-onerror-hide='parent'>"
-              + "<div class='zoom-hint'>" + icon("search", 12) + "Agrandar</div>"
-              + "</div>";
-            fotosWrap.insertAdjacentHTML("afterbegin", nuevaCardHtml);
+          // Si la ficha de este animal está abierta se vuelve a cargar: el
+          // servidor decide cuál queda de principal (la de otro lado no la
+          // reemplaza) y la galería muestra la foto nueva.
+          var fichaAbierta = qa(".gal-wrap").filter(function (w) {
+            return String(w.getAttribute("data-gal-tag")).toUpperCase() === String(tag).toUpperCase();
+          })[0];
+          if (fichaAbierta) {
+            if (fotoData.vista) window.__galeriaAbiertaTag = tag;
+            abrirFichaDesdeTag(tag);
           }
         } else {
           if (btnSubmit) btnSubmit.disabled = false;

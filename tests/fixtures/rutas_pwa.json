@@ -63,6 +63,13 @@
 ]
 ],
 [
+"/api/animal/<tag>/foto/<int:foto_id>/principal",
+"api_animal_foto_principal",
+[
+"POST"
+]
+],
+[
 "/api/animal/<tag>/pausa-ordeno",
 "api_animal_pausa_ordeno",
 [
@@ -360,6 +367,13 @@
 [
 "/api/indicadores",
 "api_indicadores",
+[
+"GET"
+]
+],
+[
+"/api/indicadores/mensual",
+"api_indicadores_mensual",
 [
 "GET"
 ]

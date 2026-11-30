@@ -797,3 +797,203 @@ def indicadores_hato(db, hoy: Optional[date] = None) -> dict:
     if errores:
         out["errores"] = errores
     return out
+
+
+# --------------------------------------------------------------------------- #
+# Gráficas mes a mes (Más → Indicadores → "Ver gráficas mes a mes")
+# --------------------------------------------------------------------------- #
+_MESES_CORTOS = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+_MESES_LARGOS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                 "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def _ultimos_meses(hoy: date, n: int = 12) -> list[tuple[date, date]]:
+    """(primer día, último día) de los últimos ``n`` meses calendario,
+    del más viejo al actual (el actual llega hasta hoy)."""
+    meses = []
+    y, m = hoy.year, hoy.month
+    for _ in range(n):
+        ini = date(y, m, 1)
+        sig = date(y + (m == 12), m % 12 + 1, 1)
+        meses.append((ini, min(sig - timedelta(days=1), hoy)))
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    return list(reversed(meses))
+
+
+def _salidas(db) -> dict[int, date]:
+    """Fecha en que cada animal salió del hato (venta, descarte o muerte)."""
+    out: dict[int, date] = {}
+    filas = list(db.query("SELECT animal_id, fecha FROM muertes WHERE animal_id IS NOT NULL AND fecha IS NOT NULL"))
+    filas += list(db.query(
+        "SELECT animal_id, fecha FROM movimientos WHERE animal_id IS NOT NULL AND fecha IS NOT NULL "
+        "AND UPPER(tipo_movimiento) IN ('VENTA', 'DESCARTE')"))
+    for r in filas:
+        d = _f(r["fecha"])
+        if d and (r["animal_id"] not in out or d < out[r["animal_id"]]):
+            out[r["animal_id"]] = d
+    return out
+
+
+def _vacas_ordeno_en(b: _Base, d: date, secados: dict[int, list[date]], salidas: dict[int, date]) -> int:
+    """Cuántas vacas se estaban ordeñando ese día (aproximado con la
+    historia): parida hace menos de 300 días, sin secado anotado después del
+    parto y todavía en el hato (incluye las que después se vendieron)."""
+    n = 0
+    for aid, partos in b.partos.items():
+        if not b.es_hembra(aid):
+            continue
+        sal = salidas.get(aid)
+        if sal and sal <= d:
+            continue
+        p = max((x for x in partos if x <= d), default=None)
+        if not p or (d - p).days >= 300:
+            continue
+        if any(p < s <= d for s in secados.get(aid, [])):
+            continue
+        n += 1
+    return n
+
+
+def _num_es(v: float, dec: int = 0) -> str:
+    """Número con coma decimal y punto de miles (6,9 · 8.510)."""
+    txt = f"{v:,.{dec}f}"
+    return txt.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _serie_leche(b: _Base, meses) -> list[dict]:
+    db = b.db
+    ini = meses[0][0].isoformat()
+    tanque: dict[date, float] = {}
+    for r in db.query("SELECT fecha, SUM(litros) AS litros FROM produccion_leche WHERE animal_id IS NULL "
+                      "AND litros > 0 AND fecha >= ? AND fecha <= ? GROUP BY fecha", (ini, b.hoy_iso)):
+        d = _f(r["fecha"])
+        if d:
+            tanque[d] = tanque.get(d, 0.0) + float(r["litros"])
+    secados: dict[int, list[date]] = {}
+    for r in db.query("SELECT animal_id, fecha FROM secados WHERE fecha IS NOT NULL"):
+        d = _f(r["fecha"])
+        if d:
+            secados.setdefault(r["animal_id"], []).append(d)
+    salidas = _salidas(db)
+    out = []
+    for m_ini, m_fin in meses:
+        dias = [lt for d, lt in tanque.items() if m_ini <= d <= m_fin]
+        mitad = min(m_ini + timedelta(days=14), m_fin)
+        vacas = _vacas_ordeno_en(b, mitad, secados, salidas)
+        if not dias or not vacas:
+            out.append({"v": None, "detalle": "Sin litros del tanque anotados." if not dias else "Sin vacas paridas en ordeño."})
+            continue
+        prom = sum(dias) / len(dias)
+        out.append({"v": round(prom / vacas, 1), "n": vacas,
+                    "detalle": f"{_num_es(prom / vacas, 1)} L por vaca al día · {vacas} vacas en ordeño · "
+                               f"{_num_es(sum(dias))} L en {len(dias)} día{'s' if len(dias) != 1 else ''} anotado{'s' if len(dias) != 1 else ''}."})
+    return out
+
+
+def _serie_prenez(b: _Base, meses) -> list[dict]:
+    out = []
+    todos = [s for servs in b.servicios.values() for s in servs]
+    for m_ini, m_fin in meses:
+        del_mes = [s for s in todos if m_ini <= s["fecha_d"] <= m_fin]
+        pren = sum(1 for s in del_mes if s["resultado"] == "PRENADA")
+        vac = sum(1 for s in del_mes if s["resultado"] == "VACIA")
+        pend = len(del_mes) - pren - vac
+        ev = pren + vac
+        if not del_mes:
+            out.append({"v": None, "detalle": "No hubo servicios este mes."})
+            continue
+        det = f"{len(del_mes)} servicio{'s' if len(del_mes) != 1 else ''}: {pren} preñada{'s' if pren != 1 else ''}, {vac} vacía{'s' if vac != 1 else ''}"
+        if pend:
+            det += f", {pend} sin palpar todavía"
+        item: dict[str, Any] = {"v": round(pren * 100 / ev) if ev else None, "n": ev, "detalle": det + "."}
+        # Rayada: todavía no se sabe el resultado de la mayoría.
+        if pend and pend >= ev:
+            item["pendiente"] = True
+        out.append(item)
+    return out
+
+
+def _serie_peso(b: _Base, meses) -> list[dict]:
+    db = b.db
+    desde = (meses[0][0] - timedelta(days=200)).isoformat()
+    pes: dict[int, list[tuple[date, float]]] = {}
+    for r in db.query("SELECT animal_id, fecha, peso_kg FROM pesajes WHERE peso_kg > 0 AND fecha >= ? AND fecha <= ? ORDER BY fecha",
+                      (desde, b.hoy_iso)):
+        d = _f(r["fecha"])
+        if d:
+            pes.setdefault(r["animal_id"], []).append((d, float(r["peso_kg"])))
+    acum = [[0.0, 0, set()] for _ in meses]
+    for aid, lista in pes.items():
+        fn = b.nacimiento(aid)
+        if not fn:
+            continue
+        for (d1, w1), (d2, w2) in zip(lista, lista[1:], strict=False):
+            dt = (d2 - d1).days
+            if dt < 20 or dt > 200:
+                continue
+            edad = ((d1 - fn).days + (d2 - fn).days) / 2
+            if not 240 <= edad <= 540:
+                continue
+            for i, (m_ini, m_fin) in enumerate(meses):
+                if m_ini <= d2 <= m_fin:
+                    acum[i][0] += w2 - w1
+                    acum[i][1] += dt
+                    acum[i][2].add(aid)
+    out = []
+    for kg, dias, anim in acum:
+        if not dias:
+            out.append({"v": None, "detalle": "No se pesó el levante este mes."})
+            continue
+        g = kg * 1000 / dias
+        out.append({"v": round(g), "n": len(anim),
+                    "detalle": f"{_num_es(g)} g por día · {len(anim)} animal{'es' if len(anim) != 1 else ''} de levante pesado{'s' if len(anim) != 1 else ''}."})
+    return out
+
+
+def _serie_partos(b: _Base, meses) -> list[dict]:
+    out = []
+    for m_ini, m_fin in meses:
+        n = sum(1 for fechas in b.partos.values() for p in fechas if m_ini <= p <= m_fin)
+        out.append({"v": n, "n": n, "detalle": f"{n} parto{'s' if n != 1 else ''} (sin contar abortos)."})
+    return out
+
+
+def series_mensuales(db, hoy: Optional[date] = None) -> dict:
+    """Las cuatro gráficas de barras mes a mes de los últimos 12 meses."""
+    hoy = hoy or date.today()
+    errores: dict[str, str] = {}
+    b = _Base(db, hoy)
+    meses = _ultimos_meses(hoy)
+    vacio = [{"v": None, "detalle": "No se pudo calcular."} for _ in meses]
+
+    def _meta(clave):
+        tipo, v, a = METAS[clave]
+        return {"meta": v, "ambar": a, "tipo": tipo}
+
+    series = [
+        {"k": "leche", "boton": "Leche", "titulo": "Litros por vaca en ordeño al día",
+         "sub": "Promedio del tanque en el mes · meta 6 o más", "unidad": "L", "dec": 1,
+         "nota": "Las vacas en ordeño de meses pasados se calculan con los partos y secados anotados.",
+         **_meta("litros_vaca_ordeno"), "valores": _seguro("leche", lambda: _serie_leche(b, meses), errores, vacio)},
+        {"k": "prenez", "boton": "Preñez", "titulo": "Servicios que quedaron preñados (%)",
+         "sub": "Por el mes del servicio · meta 50 % o más", "unidad": "%", "dec": 0,
+         "nota": "Una barra rayada es un mes con servicios que todavía no se han palpado: se llena sola al anotar la palpación.",
+         **_meta("tasa_concepcion"), "valores": _seguro("prenez", lambda: _serie_prenez(b, meses), errores, vacio)},
+        {"k": "peso", "boton": "Peso", "titulo": "Ganancia de peso del levante (g/día)",
+         "sub": "Entre una pesada y la siguiente · meta 450 o más", "unidad": "g/día", "dec": 0,
+         "nota": "Solo hay barra en los meses en que se pesó el levante (animales de 8 a 18 meses).",
+         **_meta("gmd_levante"), "valores": _seguro("peso", lambda: _serie_peso(b, meses), errores, vacio)},
+        {"k": "partos", "boton": "Partos", "titulo": "Partos por mes", "sub": "Partos de vacas y novillas, sin abortos",
+         "unidad": "", "dec": 0, "meta": None, "ambar": None, "tipo": None,
+         "nota": "", "valores": _seguro("partos", lambda: _serie_partos(b, meses), errores, vacio)},
+    ]
+    out: dict[str, Any] = {
+        "desde": meses[0][0].isoformat(), "hasta": hoy.isoformat(),
+        "meses": [{"k": m.strftime("%Y-%m"), "corto": _MESES_CORTOS[m.month - 1],
+                   "largo": f"{_MESES_LARGOS[m.month - 1].capitalize()} {m.year}", "anio": m.year}
+                  for m, _ in meses],
+        "series": series,
+    }
+    if errores:
+        out["errores"] = errores
+    return out

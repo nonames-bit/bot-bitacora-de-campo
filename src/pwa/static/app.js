@@ -9977,6 +9977,20 @@
     return h;
   }
 
+  // Fotos para pasar de un lado a otro: la principal primero y después los
+  // lados que tengan foto (izquierdo, derecho, cara, atrás). También la usa
+  // "Contar por potrero" (49-potreros-campo.js).
+  function fotosLadosAnimal(a) {
+    var out = [];
+    if (a.foto) out.push({ foto: a.foto, etiqueta: "Principal" });
+    (a.vistas || []).forEach(function (v) {
+      if (!v.foto || v.foto === a.foto) return;
+      var l = galLado(v.vista);
+      out.push({ foto: v.foto, etiqueta: l ? l.corto : v.vista });
+    });
+    return out;
+  }
+
   function _bpfHtmlAnimal(p, a) {
     var grande = a.foto ? a.foto.replace("/media/mini/", "/media/") : "";
     var sx = _bpfSexo1(a.sexo);
@@ -9988,6 +10002,7 @@
         ? "<img src='" + esc(grande) + "' alt='Foto de " + esc(a.tag) + "' data-bpf-respaldo='" + esc(a.foto) + "'>"
         : "<img class='bpf-ilus' src='" + esc(_bpfIlustracion(a)) + "' alt=''><span>Este animal todavía no tiene foto.</span>")
       + "</div>"
+      + _bpfHtmlLados(a)
       + "<div class='bpf-datos'><b>" + esc(a.tag) + (_bpfNombre(a) ? " · " + esc(_bpfNombre(a)) : "") + "</b>"
       + (datos ? "<small>" + datos + "</small>" : "") + "</div>"
       + "<button type='button' class='bpf-usar' data-bpf-usar='" + esc(a.tag) + "'>" + icon("check", 16) + "Usar este animal</button>";
@@ -9996,6 +10011,19 @@
         + "<small class='bpf-nota'>Solo si ya está seguro de que es " + esc(a.tag) + " (necesita señal).</small>";
     }
     return h;
+  }
+
+  // "Ver otros lados": plegado; solo sale si el animal tiene fotos de otros lados.
+  function _bpfHtmlLados(a) {
+    var lados = fotosLadosAnimal(a);
+    if (lados.length < 2) return "";
+    return "<button type='button' class='tema-btn bpf-otros' data-bpf-otros aria-expanded='false'>" + icon("camera", 14)
+      + "Ver otros lados (" + (lados.length - 1) + ")</button>"
+      + "<div class='bpf-lados' hidden>" + lados.map(function (l, i) {
+        return "<button type='button' class='bpf-lado" + (i === 0 ? " act" : "") + "' data-bpf-lado='" + esc(l.foto) + "'>"
+          + "<span class='bpf-marco'><img class='bpf-img' src='" + esc(l.foto) + "' alt='' loading='lazy'></span>"
+          + "<small>" + esc(l.etiqueta) + "</small></button>";
+      }).join("") + "</div>";
   }
 
   function _bpfPintar() {
@@ -10049,7 +10077,9 @@
   function descargarMiniaturas(datos, btn, est) {
     var urls = [];
     ((datos && datos.potreros) || []).forEach(function (p) {
-      p.animales.forEach(function (a) { if (a.foto) urls.push(a.foto); });
+      p.animales.forEach(function (a) {
+        fotosLadosAnimal(a).forEach(function (l) { if (urls.indexOf(l.foto) === -1) urls.push(l.foto); });
+      });
     });
     if (navigator.onLine === false) {
       if (est) est.textContent = "Necesita señal para guardar las fotos.";
@@ -10130,6 +10160,26 @@
         _bpfPintar();
         return;
       }
+      if (t.hasAttribute("data-bpf-otros")) {
+        var lados = ov.querySelector(".bpf-lados");
+        if (lados) {
+          var abrir = lados.hasAttribute("hidden");
+          if (abrir) lados.removeAttribute("hidden"); else lados.setAttribute("hidden", "");
+          t.setAttribute("aria-expanded", abrir ? "true" : "false");
+        }
+        return;
+      }
+      if (t.hasAttribute("data-bpf-lado")) {
+        var mini = t.getAttribute("data-bpf-lado");
+        var gimg = ov.querySelector(".bpf-grande img");
+        if (gimg) {
+          // Sin señal la grande puede no estar guardada: cae a la miniatura.
+          gimg.setAttribute("data-bpf-respaldo", mini);
+          gimg.src = navigator.onLine === false ? mini : mini.replace("/media/mini/", "/media/");
+        }
+        qa(".bpf-lado", ov).forEach(function (b) { b.classList.toggle("act", b === t); });
+        return;
+      }
       if (t.hasAttribute("data-bpf-usar")) {
         var tag = t.getAttribute("data-bpf-usar");
         var fn = _bpfCfg && _bpfCfg.alElegir;
@@ -10171,7 +10221,15 @@
     var mini = String(d.url).replace(/^\/media\//, "/media/mini/");
     _bpfDatos.potreros.forEach(function (p) {
       p.animales.forEach(function (a) {
-        if (String(a.tag).toUpperCase() === String(d.tag).toUpperCase()) a.foto = mini;
+        if (String(a.tag).toUpperCase() !== String(d.tag).toUpperCase()) return;
+        // Solo la foto sin lado o la del lado izquierdo pasa a ser la principal.
+        if (!d.vista || d.vista === "IZQ") a.foto = mini;
+        if (d.vista) {
+          a.vistas = (a.vistas || []).filter(function (v) { return v.vista !== d.vista; });
+          a.vistas.push({ vista: d.vista, foto: mini });
+          var orden = ["IZQ", "DER", "CARA", "ATRAS"];
+          a.vistas.sort(function (x, y) { return orden.indexOf(x.vista) - orden.indexOf(y.vista); });
+        }
       });
     });
     if (document.getElementById("bpf-modal")) _bpfPintar();
@@ -12191,6 +12249,11 @@
     var r = d.resumen || {};
     h += "<p class='aviso'>Últimos 12 meses (" + esc(fechaCorta(d.desde)) + " a " + esc(fechaCorta(d.hasta)) + "). "
       + "Toque una tarjeta para ver cómo se calcula. Las metas son de referencia para doble propósito.</p>";
+    // Gráficas mes a mes: plegadas; se piden solo al tocar el botón (Jaime, 2026-11-30).
+    h += "<div class='card ind-graf-wrap'>"
+      + "<button type='button' class='tema-btn ind-graf-toggle' aria-expanded='false'>" + icon("chartBar", 16)
+      + "<span>Ver gráficas mes a mes</span><small>Leche · Preñez · Peso · Partos</small></button>"
+      + "<div class='ind-graf' hidden></div></div>";
     h += "<div class='ind-resumen'>"
       + "<span class='ind-chip ind-verde'>" + (r.verde || 0) + " cumplen</span>"
       + "<span class='ind-chip ind-ambar'>" + (r.ambar || 0) + " cerca</span>"
@@ -12208,7 +12271,140 @@
     return h;
   }
 
+  /* ---------- Gráficas mes a mes (GET /api/indicadores/mensual) ---------- */
+  var _indMensual = null, _indSerie = "leche", _indSel = null;
+  var IND_GRAF_ICONO = { leche: "milk", prenez: "heart", peso: "scale", partos: "calendar" };
+
+  function indNum(v, dec) {
+    var t = Number(v).toFixed(dec || 0).split(".");
+    t[0] = t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return t.join(",");
+  }
+  function indColorBarra(s, v) {
+    if (s.meta == null) return "var(--verde-marca)";
+    var mayor = s.tipo !== "menor";
+    if (mayor ? v >= s.meta : v <= s.meta) return "var(--color-verde-txt)";
+    if (mayor ? v >= s.ambar : v <= s.ambar) return "var(--color-ambar-txt)";
+    return "var(--color-rojo-txt)";
+  }
+  // Tope del eje en un número redondo (4 rayas: 0, 2, 4, 6, 8 · 0, 25, 50...).
+  function indTopeBonito(v, entero) {
+    var paso = v / 4, pot = Math.pow(10, Math.floor(Math.log(paso) / Math.LN10));
+    var n = paso / pot;
+    paso = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].filter(function (x) { return x >= n - 1e-9; })[0] * pot;
+    if (entero) paso = Math.max(1, Math.ceil(paso));
+    return paso * 4;
+  }
+  function indSvgBarras(d, s, sel) {
+    var W = 358, H = 196, L = 32, R = 6, T = 16, B = 30;
+    var iw = W - L - R, ih = H - T - B, bw = iw / d.meses.length;
+    var vals = s.valores.map(function (x) { return x.v; });
+    var mx = Math.max.apply(null, vals.filter(function (v) { return v != null; }).concat([s.meta || 0, 1]));
+    mx = s.unidad === "%" ? 100 : indTopeBonito(mx * 1.12, s.k === "partos");
+    var g = "<svg class='ind-graf-svg' viewBox='0 0 " + W + " " + H + "' role='img' aria-label='" + esc(s.titulo) + "'>"
+      + "<defs><pattern id='ind-rayas' width='6' height='6' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'>"
+      + "<rect width='6' height='6' class='ind-g-raya-fondo'/><line x1='0' y1='0' x2='0' y2='6' class='ind-g-raya'/></pattern></defs>";
+    for (var k = 0; k <= 4; k++) {
+      var yk = T + ih - ih * k / 4;
+      g += "<line x1='" + L + "' x2='" + (W - R) + "' y1='" + yk.toFixed(1) + "' y2='" + yk.toFixed(1) + "' class='ind-g-rejilla'/>"
+        + "<text x='" + (L - 5) + "' y='" + (yk + 3.5).toFixed(1) + "' class='ind-g-eje' text-anchor='end'>" + indNum(mx * k / 4, (mx / 4) % 1 ? 1 : 0) + "</text>";
+    }
+    d.meses.forEach(function (m, i) {
+      var x = L + i * bw + bw * 0.17, w = bw * 0.66, it = s.valores[i] || {};
+      var activo = sel === i;
+      g += "<g class='ind-g-barra' data-ind-mes='" + i + "' tabindex='0' role='button' aria-label='" + esc(m.largo) + "'>"
+        + "<rect x='" + (L + i * bw).toFixed(1) + "' y='" + T + "' width='" + bw.toFixed(1) + "' height='" + (ih + B) + "' class='ind-g-toque'/>";
+      if (it.pendiente) {
+        g += "<rect x='" + x.toFixed(1) + "' y='" + (T + ih * 0.08).toFixed(1) + "' width='" + w.toFixed(1) + "' height='" + (ih * 0.92).toFixed(1) + "' rx='3' class='ind-g-pend" + (activo ? " act" : "") + "'/>";
+      } else if (it.v == null) {
+        g += "<rect x='" + x.toFixed(1) + "' y='" + (T + ih - 5) + "' width='" + w.toFixed(1) + "' height='5' rx='2' class='ind-g-vacia'/>";
+      } else {
+        var h = Math.max(it.v > 0 ? 2 : 0, ih * it.v / mx);
+        g += "<rect x='" + x.toFixed(1) + "' y='" + (T + ih - h).toFixed(1) + "' width='" + w.toFixed(1) + "' height='" + h.toFixed(1) + "' rx='3' style='fill:" + indColorBarra(s, it.v) + "; opacity:" + (sel == null || activo ? 1 : 0.8) + "'/>";
+        if (activo) {
+          g += "<rect x='" + (x - 2).toFixed(1) + "' y='" + (T + ih - h - 2).toFixed(1) + "' width='" + (w + 4).toFixed(1) + "' height='" + (h + 2).toFixed(1) + "' rx='4' class='ind-g-sel'/>"
+            + "<text x='" + (x + w / 2).toFixed(1) + "' y='" + (T + ih - h - 6).toFixed(1) + "' class='ind-g-valor' text-anchor='middle'>" + indNum(it.v, s.dec) + "</text>";
+        }
+      }
+      g += "<text x='" + (x + w / 2).toFixed(1) + "' y='" + (H - 14) + "' class='ind-g-mes" + (activo ? " act" : "") + "' text-anchor='middle'>" + esc(m.corto) + "</text>";
+      if (i === 0 || m.corto === "Ene") g += "<text x='" + (x + w / 2).toFixed(1) + "' y='" + (H - 2) + "' class='ind-g-anio' text-anchor='middle'>" + m.anio + "</text>";
+      g += "</g>";
+    });
+    if (s.meta != null) {
+      var ym = T + ih - ih * s.meta / mx;
+      g += "<line x1='" + L + "' x2='" + (W - R) + "' y1='" + ym.toFixed(1) + "' y2='" + ym.toFixed(1) + "' class='ind-g-meta'/>"
+        + "<text x='" + (L + 3) + "' y='" + (ym - 4).toFixed(1) + "' class='ind-g-meta-txt' text-anchor='start'>Meta " + indNum(s.meta, s.meta % 1 ? 1 : 0) + "</text>";
+    }
+    return g + "</svg>";
+  }
+  function indGraficaHtml(d) {
+    var s = d.series.filter(function (x) { return x.k === _indSerie; })[0] || d.series[0];
+    if (_indSel == null) {
+      for (var i = s.valores.length - 1; i >= 0; i--) { if (s.valores[i].v != null && !s.valores[i].pendiente) { _indSel = i; break; } }
+    }
+    var h = "<div class='ind-graf-pills' role='group' aria-label='Gráfica'>" + d.series.map(function (x) {
+      var act = x.k === s.k;
+      return "<button type='button' class='ind-graf-pill" + (act ? " act" : "") + "' data-ind-serie='" + esc(x.k) + "' aria-pressed='" + act + "'>"
+        + icon(IND_GRAF_ICONO[x.k] || "chartBar", 14) + esc(x.boton) + "</button>";
+    }).join("") + "</div>"
+      + "<b class='ind-graf-tit'>" + esc(s.titulo) + "</b><small class='ind-graf-sub'>" + esc(s.sub) + "</small>"
+      + indSvgBarras(d, s, _indSel);
+    h += "<div class='ind-graf-ley'>"
+      + (s.meta != null
+        ? "<span><i style='background:var(--color-verde-txt)'></i>Cumple</span><span><i style='background:var(--color-ambar-txt)'></i>Cerca</span><span><i style='background:var(--color-rojo-txt)'></i>Lejos</span>"
+        : "")
+      + "<span><i class='ind-ley-vacia'></i>Sin datos</span>"
+      + (s.k === "prenez" ? "<span><i class='ind-ley-pend'></i>Falta palpar</span>" : "")
+      + "</div>";
+    if (_indSel != null && d.meses[_indSel]) {
+      h += "<div class='ind-graf-detalle'><b>" + esc(d.meses[_indSel].largo) + ":</b> " + esc((s.valores[_indSel] || {}).detalle || "Sin datos.") + "</div>";
+    }
+    h += "<p class='ind-ayuda'>Toque una barra para ver ese mes. " + esc(s.nota || "") + "</p>";
+    return h;
+  }
+  function indGrafPintar(cont) {
+    if (cont && _indMensual) cont.innerHTML = indGraficaHtml(_indMensual);
+  }
+  function bindGraficasIndicadores() {
+    var wrap = q(".ind-graf-wrap");
+    if (!wrap) return;
+    var btn = wrap.querySelector(".ind-graf-toggle");
+    var cont = wrap.querySelector(".ind-graf");
+    _indMensual = null; // cada vez que se abre Indicadores se piden de nuevo
+    btn.addEventListener("click", function () {
+      var abrir = cont.hasAttribute("hidden");
+      btn.setAttribute("aria-expanded", abrir ? "true" : "false");
+      btn.querySelector("span").textContent = abrir ? "Ocultar gráficas" : "Ver gráficas mes a mes";
+      if (!abrir) { cont.setAttribute("hidden", ""); return; }
+      cont.removeAttribute("hidden");
+      if (_indMensual) { indGrafPintar(cont); return; }
+      cont.innerHTML = "<p class='ind-ayuda'>Cargando gráficas…</p>";
+      fetch("/api/indicadores/mensual").then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || d.error || !d.series) throw new Error((d && d.error) || "sin datos");
+        _indMensual = d;
+        _indSel = null;
+        indGrafPintar(cont);
+      }).catch(function (e) {
+        cont.innerHTML = "<p class='aviso'>" + (navigator.onLine === false
+          ? "Sin señal: las gráficas necesitan conexión."
+          : "No se pudieron cargar las gráficas. " + esc(String((e && e.message) || ""))) + "</p>";
+      });
+    });
+    cont.addEventListener("click", function (e) {
+      var pill = e.target.closest && e.target.closest("[data-ind-serie]");
+      if (pill) { _indSerie = pill.getAttribute("data-ind-serie"); _indSel = null; indGrafPintar(cont); return; }
+      var barra = e.target.closest && e.target.closest("[data-ind-mes]");
+      if (barra) { _indSel = Number(barra.getAttribute("data-ind-mes")); indGrafPintar(cont); }
+    });
+    cont.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var barra = e.target.closest && e.target.closest("[data-ind-mes]");
+      if (barra) { e.preventDefault(); _indSel = Number(barra.getAttribute("data-ind-mes")); indGrafPintar(cont); }
+    });
+  }
+
   function bindIndicadores() {
+    bindGraficasIndicadores();
     qa(".ind-ficha").forEach(function (b) {
       b.addEventListener("click", function () {
         var tag = b.getAttribute("data-tag");
@@ -12870,7 +13066,15 @@
         // Sin señal la grande puede no estar guardada: se usa la miniatura.
         var src = navigator.onLine === false ? mini : mini.replace("/media/mini/", "/media/");
         if (img && img.classList.contains("bpf-ilus")) return; // no cargó la foto
-        mostrarLightbox(src, b.getAttribute("data-tag"));
+        // Si tiene fotos de otros lados, el visor las muestra abajo para pasar de una a otra.
+        var tagF = b.getAttribute("data-tag"), animal = null;
+        ((_potListado && _potListado.potreros) || []).forEach(function (p) {
+          (p.animales || []).forEach(function (x) { if (String(x.tag) === String(tagF)) animal = x; });
+        });
+        var lados = animal ? fotosLadosAnimal(animal).map(function (l) {
+          return { src: navigator.onLine === false ? l.foto : l.foto.replace("/media/mini/", "/media/"), mini: l.foto, etiqueta: l.etiqueta };
+        }) : [];
+        mostrarLightbox(src, tagF, lados);
       });
     });
     var descFotos = vista.querySelector("#pot-descargar-fotos");
@@ -14721,6 +14925,9 @@
       h += "</ul></div>";
     }
 
+    // Fotos del animal por lado: plegadas detrás de un botón (Jaime, 2026-11-30).
+    h += galeriaFotosHtml(f);
+
     // 2. Fila de KPIs rápidos dinámicos
     var z = resolverEstadosFicha(f);
     var ef = z.fisio;
@@ -15116,28 +15323,146 @@
       + "</div></div>"
       + "</div></div>";
 
-    // 7. Fotos del animal
-    var fotosHtml = "";
-    if (f.fotos && f.fotos.length) {
-      fotosHtml = "<div class='fotos-wrap' style='margin-top:8px; display:flex; gap:12px; flex-wrap:wrap;'>" + f.fotos.filter(function (x) { return x.url; })
-        .map(function (x, idx) {
-          return "<div class='foto-card' title='Toca para agrandar imagen'>"
-            + "<img class='zoomable-img' src='" + esc(x.url) + "' alt='Foto #" + (idx + 1) + " · " + esc(f.tag) + "' loading='lazy' style='max-height:175px; width:auto; border-radius:8px; object-fit:cover; display:block;' data-onerror-hide='parent'>"
-            + "<div class='zoom-hint'>" + icon("search", 12) + "Agrandar</div>"
-            + "</div>";
-        }).join("") + "</div>";
-    } else {
-      fotosHtml = vacio("Sin fotos para este animal.");
-    }
-    h += "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px; margin-bottom:8px;'>"
-      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("camera") + "Registro Fotográfico (Toca una foto para agrandarla)</h4>"
-      + "<button type='button' class='tema-btn' data-accion='cambiar-foto-animal' data-tag='" + esc(f.tag) + "' style='font-size:12px; padding:5px 10px; display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:600;' title='Subir una nueva fotografía para este animal'>"
-      + icon("camera", 13) + "<span>Subir Foto</span></button>"
-      + "</div>"
-      + fotosHtml;
-
     return h;
   }
+  /* ---------- Galería de fotos por lado (Jaime, 2026-11-30) ----------
+     Izquierdo, derecho, cara y atrás/ubre, más una principal (la de la
+     ficha, Buscar por foto y Contar por potrero). Va plegada detrás del
+     botón "Ver fotos del animal" para no recargar la ficha. */
+  var GAL_LADOS = [
+    { k: "IZQ", corto: "Izquierdo", largo: "Lado izquierdo", consejo: "De lado, a unos 3 metros, que se vea el animal entero del lado izquierdo." },
+    { k: "DER", corto: "Derecho", largo: "Lado derecho", consejo: "De lado, a unos 3 metros, que se vea el animal entero del lado derecho." },
+    { k: "CARA", corto: "Cara", largo: "Cara", consejo: "De frente, a unos 2 metros, que se vean la frente, las orejas y el arete." },
+    { k: "ATRAS", corto: "Atrás / ubre", largo: "Atrás / ubre", consejo: "Desde atrás, que se vean la ubre o los cuartos traseros." }
+  ];
+  function galLado(k) {
+    return GAL_LADOS.filter(function (l) { return l.k === k; })[0] || null;
+  }
+  // Separa las fotos de la ficha: la más nueva de cada lado y "otras".
+  function galOrdenar(f) {
+    var fotos = (f.fotos || []).filter(function (x) { return x && x.url; });
+    var porLado = {};
+    fotos.forEach(function (x) {
+      if (!x.vista || !galLado(x.vista)) return;
+      if (!porLado[x.vista] || (x.id || 0) > (porLado[x.vista].id || 0)) porLado[x.vista] = x;
+    });
+    var usadas = {};
+    Object.keys(porLado).forEach(function (k) { usadas[porLado[k].id] = true; });
+    var otras = fotos.filter(function (x) { return !usadas[x.id]; });
+    return { fotos: fotos, porLado: porLado, otras: otras, principal: fotos[0] || null };
+  }
+  window.__galFotos = {};
+  function galeriaFotosHtml(f) {
+    var g = galOrdenar(f);
+    window.__galFotos[String(f.tag)] = g;
+    var nLados = Object.keys(g.porLado).length;
+    var abierta = window.__galeriaAbiertaTag && String(window.__galeriaAbiertaTag) === String(f.tag);
+    var resumen = g.fotos.length
+      ? nLados + " de 4 lados" + (g.otras.length ? " · " + g.otras.length + " otra" + (g.otras.length === 1 ? "" : "s") : "")
+      : "Sin fotos";
+    var h = "<div class='gal-wrap' data-gal-tag='" + esc(f.tag) + "'>"
+      + "<button type='button' class='tema-btn gal-toggle' data-accion='gal-toggle' aria-expanded='" + (abierta ? "true" : "false") + "'>"
+      + icon("camera", 16) + "<span>" + (abierta ? "Ocultar fotos" : "Ver fotos del animal") + "</span>"
+      + "<small class='gal-resumen'>" + esc(resumen) + "</small></button>"
+      + "<div class='gal-cuerpo'" + (abierta ? "" : " hidden") + ">";
+    if (abierta) h += galeriaCuerpoHtml(f.tag);
+    return h + "</div></div>";
+  }
+  function galEtiqueta(x) {
+    var l = x && galLado(x.vista);
+    return l ? l.largo : "Foto";
+  }
+  function galeriaCuerpoHtml(tag, selId) {
+    var g = window.__galFotos[String(tag)];
+    if (!g) return "";
+    var sel = null;
+    if (selId != null) sel = g.fotos.filter(function (x) { return String(x.id) === String(selId); })[0] || null;
+    if (!sel) sel = g.principal;
+    var h = "";
+    if (sel) {
+      h += "<div class='gal-grande'>"
+        + "<img class='zoomable-img' src='" + esc(sel.url) + "' alt='" + esc(galEtiqueta(sel)) + " · " + esc(tag) + "' data-onerror-hide='self'>"
+        + "<span class='gal-et'>" + esc(galEtiqueta(sel)) + "</span>"
+        + (sel.principal || sel === g.principal ? "<span class='gal-prin'>" + icon("star", 11) + "Principal</span>" : "")
+        + "</div>"
+        + "<p class='gal-meta'>" + (sel.fecha ? "Tomada el " + esc(fechaCorta(sel.fecha)) + " · " : "") + "toque la foto para verla en grande.</p>";
+    } else {
+      h += "<p class='aviso gal-meta'>Este animal todavía no tiene fotos. Toque un lado para tomarle la primera.</p>";
+    }
+    h += "<div class='gal-tira'>";
+    GAL_LADOS.forEach(function (l) {
+      var x = g.porLado[l.k];
+      if (x) {
+        h += "<button type='button' class='gal-slot" + (sel && sel.id === x.id ? " act" : "") + "' data-accion='gal-ver' data-gal-id='" + esc(x.id) + "'>"
+          + "<span class='gal-mini'><img src='" + esc(x.url) + "' alt='' loading='lazy'></span>" + esc(l.corto) + "</button>";
+      } else {
+        h += "<button type='button' class='gal-slot' data-accion='gal-tomar' data-vista='" + l.k + "'>"
+          + "<span class='gal-vacio'>" + icon("plus", 16) + "Tomar</span>" + esc(l.corto) + "</button>";
+      }
+    });
+    h += "</div>";
+    if (sel) {
+      var esPrincipal = sel === g.principal;
+      h += "<div class='gal-acciones'>"
+        + "<button type='button' class='tema-btn' data-accion='gal-tomar' data-vista='" + esc(sel.vista || "") + "'>" + icon("camera", 14) + "Cambiar foto</button>"
+        + (esPrincipal
+          ? "<span class='gal-es-principal'>" + icon("star", 13) + "Es la principal</span>"
+          : "<button type='button' class='tema-btn' data-accion='gal-principal' data-gal-id='" + esc(sel.id) + "'>" + icon("star", 13) + "Poner como principal</button>")
+        + "</div>";
+    }
+    if (g.otras.length) {
+      h += "<div class='gal-otras-tit'>Otras fotos (" + g.otras.length + ")</div><div class='gal-otras'>"
+        + g.otras.map(function (x) {
+          return "<button type='button' class='gal-otra" + (sel && sel.id === x.id ? " act" : "") + "' data-accion='gal-ver' data-gal-id='" + esc(x.id) + "' title='" + esc(fechaCorta(x.fecha) || "") + "'>"
+            + "<img src='" + esc(x.url) + "' alt='' loading='lazy'></button>";
+        }).join("") + "</div>";
+    }
+    h += "<p class='gal-nota'>La foto principal es la que sale en la ficha, en Buscar por foto y en Contar por potrero. Para guardar fotos se necesita señal.</p>";
+    return h;
+  }
+  // Clics de la galería (los llama el delegado de data-accion en 60-carga-datos.js).
+  function galeriaAccion(acc, el) {
+    var wrap = el.closest(".gal-wrap");
+    if (!wrap) return;
+    var tag = wrap.getAttribute("data-gal-tag");
+    var cuerpo = wrap.querySelector(".gal-cuerpo");
+    if (acc === "gal-toggle") {
+      var abrir = cuerpo.hasAttribute("hidden");
+      if (abrir) {
+        cuerpo.innerHTML = galeriaCuerpoHtml(tag);
+        cuerpo.removeAttribute("hidden");
+        window.__galeriaAbiertaTag = tag;
+      } else {
+        cuerpo.setAttribute("hidden", "");
+        cuerpo.innerHTML = "";
+        window.__galeriaAbiertaTag = null;
+      }
+      el.setAttribute("aria-expanded", abrir ? "true" : "false");
+      var txt = el.querySelector("span");
+      if (txt) txt.textContent = abrir ? "Ocultar fotos" : "Ver fotos del animal";
+    } else if (acc === "gal-ver") {
+      cuerpo.innerHTML = galeriaCuerpoHtml(tag, el.getAttribute("data-gal-id"));
+    } else if (acc === "gal-tomar") {
+      window.__galeriaAbiertaTag = tag;
+      iniciarCapturaFotoAnimal(tag, { vista: el.getAttribute("data-vista") || "" });
+    } else if (acc === "gal-principal") {
+      if (navigator.onLine === false) { mostrarToast("Sin señal: no se puede cambiar la foto principal ahora.", "ambar"); return; }
+      el.disabled = true;
+      fetch("/api/animal/" + encodeURIComponent(tag) + "/foto/" + encodeURIComponent(el.getAttribute("data-gal-id")) + "/principal", { method: "POST" })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok && d.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error((res.d && res.d.error) || "No se pudo");
+          mostrarToast("Listo: esa es ahora la foto principal de " + tag + ".", "verde");
+          window.__galeriaAbiertaTag = tag;
+          abrirFichaDesdeTag(tag);
+        })
+        .catch(function (e) {
+          el.disabled = false;
+          mostrarToast(String((e && e.message) || "No se pudo cambiar la foto principal."), "rojo");
+        });
+    }
+  }
+  window.__galLado = galLado;
   function bindTabs(ficha) {
     var nav = document.getElementById("ficha-tabs");
     if (!nav) return;
@@ -15634,6 +15959,10 @@
           window.iniciarCapturaFotoAnimal(fTag);
         }
       }
+      else if (acc === "gal-toggle" || acc === "gal-ver" || acc === "gal-tomar" || acc === "gal-principal") {
+        e.preventDefault();
+        galeriaAccion(acc, elAcc);
+      }
       else if (acc === "editar-composicion-raza") {
         var cTag = elAcc.getAttribute("data-tag") || (window.__ultimaFicha && window.__ultimaFicha.tag) || "";
         mostrarModalComposicionRacial(cTag);
@@ -15856,8 +16185,11 @@
   }
 
   /* ---------- Subida y Actualización de Foto de Perfil de Animal ---------- */
-  function iniciarCapturaFotoAnimal(tag) {
+  // opts.vista: lado de la galería (IZQ, DER, CARA, ATRAS); sin lado es la
+  // foto de perfil de siempre.
+  function iniciarCapturaFotoAnimal(tag, opts) {
     window.iniciarCapturaFotoAnimal = iniciarCapturaFotoAnimal;
+    opts = opts || {};
     if (!tag) {
       tag = (window.__ultimaFicha && window.__ultimaFicha.tag) || "";
     }
@@ -15913,7 +16245,8 @@
             nombre: file.name || ("foto_" + tag + ".jpg"),
             tam_kb: tamKb,
             ancho: width,
-            alto: height
+            alto: height,
+            vista: opts.vista || ""
           });
         };
         img.src = ev.target.result;
@@ -15929,11 +16262,12 @@
     window.mostrarModalSubirFotoAnimal = mostrarModalSubirFotoAnimal;
     var overlay = document.getElementById("subir-foto-animal-modal");
     if (overlay) overlay.remove();
+    var lado = fotoData.vista && window.__galLado ? window.__galLado(fotoData.vista) : null;
 
     var html = "<div id='subir-foto-animal-modal' class='modal-overlay' style='display:flex; align-items:center; justify-content:center; z-index:1050;'>"
       + "<div class='modal-contenido' style='max-width:440px; width:92%; max-height:92vh; overflow-y:auto;'>"
       + "<div class='modal-header' style='display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--borde);'>"
-      + "<b style='display:inline-flex; align-items:center; gap:6px; font-size:15px;'>" + icon("camera", 17) + "Foto de Perfil · Animal " + esc(tag) + "</b>"
+      + "<b style='display:inline-flex; align-items:center; gap:6px; font-size:15px;'>" + icon("camera", 17) + (lado ? "Foto " + esc(lado.largo.toLowerCase()) + " · " + esc(tag) : "Foto de Perfil · Animal " + esc(tag)) + "</b>"
       + "<button type='button' class='modal-cerrar' id='btn-cerrar-foto-modal' style='background:none; font-size:18px; cursor:pointer;' aria-label='Cerrar'>" + icon("xmark", 16) + "</button>"
       + "</div>"
       + "<form id='form-subir-foto-animal' style='padding:16px; display:flex; flex-direction:column; gap:12px;'>"
@@ -15944,8 +16278,9 @@
       + "<span>" + fotoData.ancho + " × " + fotoData.alto + " px</span>"
       + "</div>"
       + "</div>"
+      + (lado ? "<p class='aviso' style='margin:0; font-size:12.5px;'>" + icon("camera", 13) + esc(lado.consejo) + " Si no quedó así, toque «Tomar otra».</p>" : "")
       + "<label style='display:block; font-size:12.5px; font-weight:600;'>Descripción / Nota (opcional)"
-      + "<input id='inp-foto-caption' value='Foto de perfil · " + esc(tag) + "' maxlength='120' style='width:100%; padding:9px; border-radius:6px; border:1px solid var(--borde-fuerte); margin-top:3px; box-sizing:border-box;'>"
+      + "<input id='inp-foto-caption' value='" + esc(lado ? lado.largo + " · " + tag : "Foto de perfil · " + tag) + "' maxlength='120' style='width:100%; padding:9px; border-radius:6px; border:1px solid var(--borde-fuerte); margin-top:3px; box-sizing:border-box;'>"
       + "</label>"
       + "<p id='foto-form-error' class='aviso' style='display:none; color:var(--color-rojo-txt); background:var(--color-rojo-bg); padding:8px 10px; border-radius:6px;'></p>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;'>"
@@ -15977,7 +16312,7 @@
     if (btnOtra) {
       btnOtra.addEventListener("click", function () {
         cerrar();
-        iniciarCapturaFotoAnimal(tag);
+        iniciarCapturaFotoAnimal(tag, { vista: fotoData.vista || "" });
       });
     }
 
@@ -15999,7 +16334,8 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           foto_base64: fotoData.base64,
-          caption: caption || ("Foto de perfil · " + tag)
+          caption: caption || ("Foto de perfil · " + tag),
+          vista: fotoData.vista || ""
         })
       }).then(function (r) {
         return r.json().then(function (d) { return { status: r.status, body: d }; });
@@ -16015,35 +16351,17 @@
 
           var nuevaUrl = res.body.url;
           try {
-            document.dispatchEvent(new CustomEvent("foto-animal-guardada", { detail: { tag: tag, url: nuevaUrl } }));
+            document.dispatchEvent(new CustomEvent("foto-animal-guardada", { detail: { tag: tag, url: nuevaUrl, vista: fotoData.vista || "" } }));
           } catch (eEv) {}
-          var hoy = new Date().toISOString().slice(0, 10);
-          var nuevaFotoObj = { url: nuevaUrl, caption: caption, fecha: hoy };
-
-          if (window.__ultimaFicha && String(window.__ultimaFicha.tag).toUpperCase() === String(tag).toUpperCase()) {
-            if (!Array.isArray(window.__ultimaFicha.fotos)) {
-              window.__ultimaFicha.fotos = [];
-            }
-            window.__ultimaFicha.fotos.unshift(nuevaFotoObj);
-          }
-
-          // Actualizar avatar en vivo en el DOM
-          var avatarWrap = document.querySelector(".ficha-avatar-wrap");
-          if (avatarWrap) {
-            avatarWrap.innerHTML = "<div class='foto-card-mini' title='Toca para agrandar' style='cursor:zoom-in; position:relative; border-radius:8px; overflow:hidden;'>"
-              + "<img class='avatar zoomable-img' src='" + esc(nuevaUrl) + "' alt='Foto principal " + esc(tag) + "' style='width:64px; height:64px; border-radius:8px; object-fit:cover; display:block;' data-onerror-hide='parent'>"
-              + "<div style='position:absolute; bottom:2px; right:2px; background:rgba(0,0,0,0.65); border-radius:3px; padding:2px 3px; color:#fff; display:flex; align-items:center; pointer-events:none;'>" + icon("search", 10) + "</div>"
-              + "</div>";
-          }
-
-          // Actualizar galería de fotos en pestaña General si está visible
-          var fotosWrap = document.querySelector(".fotos-wrap");
-          if (fotosWrap) {
-            var nuevaCardHtml = "<div class='foto-card' title='Toca para agrandar imagen'>"
-              + "<img class='zoomable-img' src='" + esc(nuevaUrl) + "' alt='Foto nueva · " + esc(tag) + "' loading='lazy' style='max-height:175px; width:auto; border-radius:8px; object-fit:cover; display:block;' data-onerror-hide='parent'>"
-              + "<div class='zoom-hint'>" + icon("search", 12) + "Agrandar</div>"
-              + "</div>";
-            fotosWrap.insertAdjacentHTML("afterbegin", nuevaCardHtml);
+          // Si la ficha de este animal está abierta se vuelve a cargar: el
+          // servidor decide cuál queda de principal (la de otro lado no la
+          // reemplaza) y la galería muestra la foto nueva.
+          var fichaAbierta = qa(".gal-wrap").filter(function (w) {
+            return String(w.getAttribute("data-gal-tag")).toUpperCase() === String(tag).toUpperCase();
+          })[0];
+          if (fichaAbierta) {
+            if (fotoData.vista) window.__galeriaAbiertaTag = tag;
+            abrirFichaDesdeTag(tag);
           }
         } else {
           if (btnSubmit) btnSubmit.disabled = false;
@@ -18485,7 +18803,9 @@
   }
 
   /* ---------- Visor Lightbox de Imágenes (Agrandar y Mover con la Mano) ---------- */
-  function mostrarLightbox(src, titulo) {
+  // lados (opcional): [{src, mini, etiqueta}] fotos de otros lados del mismo
+  // animal; si hay más de una salen abajo para pasar de una a otra.
+  function mostrarLightbox(src, titulo, lados) {
     if (!src) return;
     var existente = document.getElementById("lightbox-visor");
     if (existente && existente.parentNode) existente.parentNode.removeChild(existente);
@@ -18511,6 +18831,12 @@
       + "</div>"
       + "<div style='color:rgba(255,255,255,0.75); font-size:11.5px; margin-top:8px; text-align:center; pointer-events:none; user-select:none;'>"
       + icon("hand", 12) + "Arrastra con la mano para mover · " + icon("search", 12) + "Rueda o doble toque para zoom · Esc para salir</div>";
+    if (lados && lados.length > 1) {
+      h += "<div class='lightbox-lados'>" + lados.map(function (l, i) {
+        return "<button type='button' class='lightbox-lado" + (l.src === src || (i === 0 && !lados.some(function (x) { return x.src === src; })) ? " act" : "") + "' data-lb-src='" + esc(l.src) + "' data-lb-mini='" + esc(l.mini || l.src) + "'>"
+          + "<img src='" + esc(l.mini || l.src) + "' alt=''><span>" + esc(l.etiqueta || "") + "</span></button>";
+      }).join("") + "</div>";
+    }
 
     lb.innerHTML = h;
     document.body.appendChild(lb);
@@ -18610,6 +18936,17 @@
     if (btnZoomIn) btnZoomIn.addEventListener("click", function (e) { e.stopPropagation(); zoomIn(); });
     if (btnZoomOut) btnZoomOut.addEventListener("click", function (e) { e.stopPropagation(); zoomOut(); });
     if (btnZoomToggle) btnZoomToggle.addEventListener("click", function (e) { e.stopPropagation(); toggleZoom(); });
+    // Otros lados del animal: cambia la foto y vuelve al tamaño normal.
+    qa(".lightbox-lado", lb).forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        scale = 1.0; panX = 0; panY = 0;
+        img.onerror = function () { img.onerror = null; img.src = b.getAttribute("data-lb-mini"); };
+        img.src = b.getAttribute("data-lb-src");
+        applyTransform(false);
+        qa(".lightbox-lado", lb).forEach(function (o) { o.classList.toggle("act", o === b); });
+      });
+    });
 
     // ---------- Mouse Dragging con la Mano (Desktop) ----------
     function onMouseDown(e) {

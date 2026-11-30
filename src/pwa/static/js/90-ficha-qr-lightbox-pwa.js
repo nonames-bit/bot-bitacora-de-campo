@@ -29,7 +29,9 @@
   }
 
   /* ---------- Visor Lightbox de Imágenes (Agrandar y Mover con la Mano) ---------- */
-  function mostrarLightbox(src, titulo) {
+  // lados (opcional): [{src, mini, etiqueta}] fotos de otros lados del mismo
+  // animal; si hay más de una salen abajo para pasar de una a otra.
+  function mostrarLightbox(src, titulo, lados) {
     if (!src) return;
     var existente = document.getElementById("lightbox-visor");
     if (existente && existente.parentNode) existente.parentNode.removeChild(existente);
@@ -55,6 +57,12 @@
       + "</div>"
       + "<div style='color:rgba(255,255,255,0.75); font-size:11.5px; margin-top:8px; text-align:center; pointer-events:none; user-select:none;'>"
       + icon("hand", 12) + "Arrastra con la mano para mover · " + icon("search", 12) + "Rueda o doble toque para zoom · Esc para salir</div>";
+    if (lados && lados.length > 1) {
+      h += "<div class='lightbox-lados'>" + lados.map(function (l, i) {
+        return "<button type='button' class='lightbox-lado" + (l.src === src || (i === 0 && !lados.some(function (x) { return x.src === src; })) ? " act" : "") + "' data-lb-src='" + esc(l.src) + "' data-lb-mini='" + esc(l.mini || l.src) + "'>"
+          + "<img src='" + esc(l.mini || l.src) + "' alt=''><span>" + esc(l.etiqueta || "") + "</span></button>";
+      }).join("") + "</div>";
+    }
 
     lb.innerHTML = h;
     document.body.appendChild(lb);
@@ -154,6 +162,17 @@
     if (btnZoomIn) btnZoomIn.addEventListener("click", function (e) { e.stopPropagation(); zoomIn(); });
     if (btnZoomOut) btnZoomOut.addEventListener("click", function (e) { e.stopPropagation(); zoomOut(); });
     if (btnZoomToggle) btnZoomToggle.addEventListener("click", function (e) { e.stopPropagation(); toggleZoom(); });
+    // Otros lados del animal: cambia la foto y vuelve al tamaño normal.
+    qa(".lightbox-lado", lb).forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        scale = 1.0; panX = 0; panY = 0;
+        img.onerror = function () { img.onerror = null; img.src = b.getAttribute("data-lb-mini"); };
+        img.src = b.getAttribute("data-lb-src");
+        applyTransform(false);
+        qa(".lightbox-lado", lb).forEach(function (o) { o.classList.toggle("act", o === b); });
+      });
+    });
 
     // ---------- Mouse Dragging con la Mano (Desktop) ----------
     function onMouseDown(e) {

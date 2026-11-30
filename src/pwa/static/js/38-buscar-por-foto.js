@@ -132,6 +132,20 @@
     return h;
   }
 
+  // Fotos para pasar de un lado a otro: la principal primero y después los
+  // lados que tengan foto (izquierdo, derecho, cara, atrás). También la usa
+  // "Contar por potrero" (49-potreros-campo.js).
+  function fotosLadosAnimal(a) {
+    var out = [];
+    if (a.foto) out.push({ foto: a.foto, etiqueta: "Principal" });
+    (a.vistas || []).forEach(function (v) {
+      if (!v.foto || v.foto === a.foto) return;
+      var l = galLado(v.vista);
+      out.push({ foto: v.foto, etiqueta: l ? l.corto : v.vista });
+    });
+    return out;
+  }
+
   function _bpfHtmlAnimal(p, a) {
     var grande = a.foto ? a.foto.replace("/media/mini/", "/media/") : "";
     var sx = _bpfSexo1(a.sexo);
@@ -143,6 +157,7 @@
         ? "<img src='" + esc(grande) + "' alt='Foto de " + esc(a.tag) + "' data-bpf-respaldo='" + esc(a.foto) + "'>"
         : "<img class='bpf-ilus' src='" + esc(_bpfIlustracion(a)) + "' alt=''><span>Este animal todavía no tiene foto.</span>")
       + "</div>"
+      + _bpfHtmlLados(a)
       + "<div class='bpf-datos'><b>" + esc(a.tag) + (_bpfNombre(a) ? " · " + esc(_bpfNombre(a)) : "") + "</b>"
       + (datos ? "<small>" + datos + "</small>" : "") + "</div>"
       + "<button type='button' class='bpf-usar' data-bpf-usar='" + esc(a.tag) + "'>" + icon("check", 16) + "Usar este animal</button>";
@@ -151,6 +166,19 @@
         + "<small class='bpf-nota'>Solo si ya está seguro de que es " + esc(a.tag) + " (necesita señal).</small>";
     }
     return h;
+  }
+
+  // "Ver otros lados": plegado; solo sale si el animal tiene fotos de otros lados.
+  function _bpfHtmlLados(a) {
+    var lados = fotosLadosAnimal(a);
+    if (lados.length < 2) return "";
+    return "<button type='button' class='tema-btn bpf-otros' data-bpf-otros aria-expanded='false'>" + icon("camera", 14)
+      + "Ver otros lados (" + (lados.length - 1) + ")</button>"
+      + "<div class='bpf-lados' hidden>" + lados.map(function (l, i) {
+        return "<button type='button' class='bpf-lado" + (i === 0 ? " act" : "") + "' data-bpf-lado='" + esc(l.foto) + "'>"
+          + "<span class='bpf-marco'><img class='bpf-img' src='" + esc(l.foto) + "' alt='' loading='lazy'></span>"
+          + "<small>" + esc(l.etiqueta) + "</small></button>";
+      }).join("") + "</div>";
   }
 
   function _bpfPintar() {
@@ -204,7 +232,9 @@
   function descargarMiniaturas(datos, btn, est) {
     var urls = [];
     ((datos && datos.potreros) || []).forEach(function (p) {
-      p.animales.forEach(function (a) { if (a.foto) urls.push(a.foto); });
+      p.animales.forEach(function (a) {
+        fotosLadosAnimal(a).forEach(function (l) { if (urls.indexOf(l.foto) === -1) urls.push(l.foto); });
+      });
     });
     if (navigator.onLine === false) {
       if (est) est.textContent = "Necesita señal para guardar las fotos.";
@@ -285,6 +315,26 @@
         _bpfPintar();
         return;
       }
+      if (t.hasAttribute("data-bpf-otros")) {
+        var lados = ov.querySelector(".bpf-lados");
+        if (lados) {
+          var abrir = lados.hasAttribute("hidden");
+          if (abrir) lados.removeAttribute("hidden"); else lados.setAttribute("hidden", "");
+          t.setAttribute("aria-expanded", abrir ? "true" : "false");
+        }
+        return;
+      }
+      if (t.hasAttribute("data-bpf-lado")) {
+        var mini = t.getAttribute("data-bpf-lado");
+        var gimg = ov.querySelector(".bpf-grande img");
+        if (gimg) {
+          // Sin señal la grande puede no estar guardada: cae a la miniatura.
+          gimg.setAttribute("data-bpf-respaldo", mini);
+          gimg.src = navigator.onLine === false ? mini : mini.replace("/media/mini/", "/media/");
+        }
+        qa(".bpf-lado", ov).forEach(function (b) { b.classList.toggle("act", b === t); });
+        return;
+      }
       if (t.hasAttribute("data-bpf-usar")) {
         var tag = t.getAttribute("data-bpf-usar");
         var fn = _bpfCfg && _bpfCfg.alElegir;
@@ -326,7 +376,15 @@
     var mini = String(d.url).replace(/^\/media\//, "/media/mini/");
     _bpfDatos.potreros.forEach(function (p) {
       p.animales.forEach(function (a) {
-        if (String(a.tag).toUpperCase() === String(d.tag).toUpperCase()) a.foto = mini;
+        if (String(a.tag).toUpperCase() !== String(d.tag).toUpperCase()) return;
+        // Solo la foto sin lado o la del lado izquierdo pasa a ser la principal.
+        if (!d.vista || d.vista === "IZQ") a.foto = mini;
+        if (d.vista) {
+          a.vistas = (a.vistas || []).filter(function (v) { return v.vista !== d.vista; });
+          a.vistas.push({ vista: d.vista, foto: mini });
+          var orden = ["IZQ", "DER", "CARA", "ATRAS"];
+          a.vistas.sort(function (x, y) { return orden.indexOf(x.vista) - orden.indexOf(y.vista); });
+        }
       });
     });
     if (document.getElementById("bpf-modal")) _bpfPintar();

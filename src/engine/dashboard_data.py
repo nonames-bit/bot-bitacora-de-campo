@@ -416,6 +416,14 @@ def _filas_dict(filas) -> list[dict]:
     return [dict(r) for r in (filas or [])]
 
 
+def _col(fila, columna: str):
+    """Valor de una columna que puede no existir todavía (base sin migrar)."""
+    try:
+        return fila[columna]
+    except (IndexError, KeyError):
+        return None
+
+
 def _ruta_relativa_media(ruta: str, media_dir: str = MEDIA_DIR_DEFAULT) -> str:
     """`fotos.ruta` en la BD ya incluye el prefijo del directorio de media
     (ej. `media/5953-2.jpg`, ver telegram_bot.py/dbf_importer.py) — esto lo
@@ -2023,10 +2031,21 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
     except Exception:
         logger.error("fotos de potreros fallo", exc_info=True)
         fotos = {}
+    try:
+        vistas = db.fotos_vistas_activos()
+    except Exception:
+        logger.error("fotos por lado de potreros fallo", exc_info=True)
+        vistas = {}
 
     def _mini(tag) -> Optional[str]:
         ruta = fotos.get(str(tag or "").strip().upper())
         return f"/media/mini/{_ruta_relativa_media(ruta)}" if ruta else None
+
+    def _vistas(tag) -> list[dict]:
+        """Los lados con foto (izquierdo, derecho, cara, atrás), en orden."""
+        por_lado = vistas.get(str(tag or "").strip().upper()) or {}
+        return [{"vista": v, "foto": f"/media/mini/{_ruta_relativa_media(por_lado[v])}"}
+                for v in db.VISTAS_FOTO if por_lado.get(v)]
 
     potreros = []
     for f in filas:
@@ -2043,7 +2062,8 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
             "animales": [
                 {"tag": a["tag"], "nombre": a["nombre"], "sexo": a["sexo"], "edad": a["edad"],
                  "categoria": a["categoria_sg"], "categoria_desc": a["categoria_desc"],
-                 "foto": _mini(a["tag"]), "desc": a.get("descripcion") or ""}
+                 "foto": _mini(a["tag"]), "vistas": _vistas(a["tag"]),
+                 "desc": a.get("descripcion") or ""}
                 for a in res["animales"]
             ],
         })
@@ -3092,9 +3112,12 @@ def datos_ficha_animal(db: Database, tag: str) -> dict:
         errores["tratamientos"] = str(e)
         base["tratamientos"] = []
     try:
-        fotos = db.fotos_de(aid, limit=3)
+        # La primera es la principal. Hasta 12: los cuatro lados de la
+        # galería más las fotos anteriores.
+        fotos = db.fotos_de(aid, limit=12)
         base["fotos"] = [
-            {"fecha": f["fecha"], "caption": f["caption"],
+            {"id": f["id"], "fecha": f["fecha"], "caption": f["caption"],
+             "vista": _col(f, "vista"), "principal": _col(f, "principal") == 1,
              "url": f"/media/{_ruta_relativa_media(f['ruta'])}" if f["ruta"] else None}
             for f in fotos
         ]

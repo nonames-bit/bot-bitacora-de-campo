@@ -12,6 +12,7 @@ from ...engine.genetic_engine import CATALOGO_RAZAS_PREDEFINIDAS as _CATALOGO_RA
 from ...engine.genetic_engine import generar_resumen_zootecnico as _generar_resumen_zootecnico
 from ...engine.genetic_engine import normalizar_nombre_raza as _normalizar_nombre_raza
 from ...engine.resumen_animal import resumen_animal as _resumen_animal
+from ...db.database import Database
 from ..app import (  # helpers de módulo compartidos (ver src/pwa/app.py)
     _db,
     _error_interno,
@@ -138,6 +139,11 @@ def registrar(app, ctx, h):
         datos = request.get_json(silent=True) or {}
         foto_b64 = datos.get("foto_base64")
         caption = str(datos.get("caption") or f"Foto de perfil · {tag}").strip()
+        # Lado de la galería (izquierdo, derecho, cara, atrás). Sin lado es
+        # la foto de perfil de siempre y queda como principal.
+        vista = str(datos.get("vista") or "").strip().upper() or None
+        if vista and vista not in Database.VISTAS_FOTO:
+            return jsonify({"ok": False, "error": "Lado de la foto no válido."}), 400
 
         if not foto_b64 or not isinstance(foto_b64, str):
             return jsonify({"ok": False, "error": "No se recibió ninguna imagen o el formato no es válido."}), 400
@@ -183,6 +189,10 @@ def registrar(app, ctx, h):
             hoy_iso = time.strftime("%Y-%m-%d")
             usuario_nombre = session.get("nombre") or _rol_actual() or "Usuario"
 
+            # Derecho, cara y atrás no le quitan el puesto a la principal; el
+            # lado izquierdo (el de la foto de perfil) o una foto sin lado sí.
+            if vista and vista != "IZQ":
+                db_a.fijar_principal_actual(aid)
             fid = db_a.registrar_foto(
                 ruta=ruta_rel,
                 animal_tag=tag,
@@ -190,7 +200,10 @@ def registrar(app, ctx, h):
                 caption=caption,
                 user_id=uid_user,
                 notas=f"Actualización de foto de perfil desde ficha PWA ({usuario_nombre})",
+                vista=vista,
             )
+            if not vista or vista == "IZQ":
+                db_a.marcar_foto_principal(aid, fid)
 
             return jsonify({
                 "ok": True,
@@ -198,10 +211,34 @@ def registrar(app, ctx, h):
                 "foto_id": fid,
                 "url": f"/media/{fname}",
                 "caption": caption,
+                "vista": vista,
                 "mensaje": f"Foto de perfil de {tag} actualizada exitosamente.",
             })
         except Exception as e:
             logger.exception("Error al guardar foto de perfil de %s: %s", tag, e)
+            return _error_interno(500)
+        finally:
+            try:
+                db_a.close()
+            except Exception:
+                pass
+
+    @app.post("/api/animal/<tag>/foto/<int:foto_id>/principal")
+    def api_animal_foto_principal(tag, foto_id):
+        """Pone una foto del animal como la principal (la de la ficha, Buscar
+        por foto y Contar por potrero)."""
+        if _rol_actual() not in ("OWNER", "ADMIN", "MAYORDOMO", "TRABAJADOR"):
+            return jsonify({"ok": False, "error": "Acceso denegado."}), 403
+        db_a = _db(db_path)
+        try:
+            aid = db_a.animal_id(tag)
+            if aid is None:
+                return jsonify({"ok": False, "error": f"No existe ningún animal con el arete/tag '{tag}'."}), 404
+            if not db_a.marcar_foto_principal(aid, foto_id):
+                return jsonify({"ok": False, "error": "Esa foto no es de este animal."}), 404
+            return jsonify({"ok": True, "tag": tag, "foto_id": foto_id})
+        except Exception as e:
+            logger.exception("Error al marcar foto principal de %s: %s", tag, e)
             return _error_interno(500)
         finally:
             try:
