@@ -35,7 +35,12 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Renombrar
-        run: cp android/app/build/outputs/apk/release/app-release.apk bitacora-campo.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk bitacora-campo.apk
+          # Número de versión del APK (versionCode = GITHUB_RUN_NUMBER, ver
+          # android/app/build.gradle.kts). La app lo compara con el suyo para
+          # mostrar "Hay una versión nueva de la app".
+          echo "{\"version_code\": ${GITHUB_RUN_NUMBER}, \"version\": \"1.${GITHUB_RUN_NUMBER}\"}" > bitacora-campo.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -64,3 +69,4 @@ jobs:
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
           ssh -i ~/.ssh/id_despliegue "$USUARIO@$HOST" "mkdir -p '$DIR/media/apk'"
           scp -i ~/.ssh/id_despliegue bitacora-campo.apk "$USUARIO@$HOST:$DIR/media/apk/bitacora-campo.apk"
+          scp -i ~/.ssh/id_despliegue bitacora-campo.json "$USUARIO@$HOST:$DIR/media/apk/bitacora-campo.json"

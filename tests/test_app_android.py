@@ -72,12 +72,31 @@ def test_lote_con_codigo_malo_o_usuario_borrado(entorno):
     assert r.status_code == 401
 
 
-def test_descarga_sin_apk_avisa(entorno):
+def test_descarga_sin_apk_avisa(entorno, tmp_path, monkeypatch):
+    from src.pwa import app as base
+    monkeypatch.setattr(base, "MEDIA_DIR_DEFAULT", str(tmp_path / "media"))
     app, _, _ = entorno
     c = app.test_client()
     c.post("/login", data={"pin": "7777"})
     assert c.get("/api/app-android").get_json()["disponible"] is False
     assert c.get("/descargar/app-android").status_code == 404
+
+
+def test_version_del_apk_y_descarga_sin_sesion(entorno, tmp_path, monkeypatch):
+    from src.pwa import app as base
+    media = tmp_path / "media"
+    (media / "apk").mkdir(parents=True)
+    (media / "apk" / "bitacora-campo.apk").write_bytes(b"PK fake")
+    (media / "apk" / "bitacora-campo.json").write_text('{"version_code": 7, "version": "1.7"}', encoding="utf-8")
+    monkeypatch.setattr(base, "MEDIA_DIR_DEFAULT", str(media))
+    app, _, _ = entorno
+    c = app.test_client()
+    c.post("/login", data={"pin": "7777"})
+    info = c.get("/api/app-android").get_json()
+    assert info["disponible"] is True and info["version_code"] == 7 and info["version"] == "1.7"
+    # Chrome baja el archivo sin la sesión de la app.
+    r = app.test_client().get("/descargar/app-android")
+    assert r.status_code == 200 and r.data == b"PK fake"
 
 
 def test_entrar_con_huella_usa_el_codigo_del_celular(entorno):
