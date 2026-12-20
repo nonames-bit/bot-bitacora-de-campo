@@ -867,6 +867,9 @@ def crear_app(db_path: str = DB_PATH_DEFAULT, users_file: str = USERS_FILE_DEFAU
         # App Android: el servicio de GPS manda puntos con el código propio
         # del celular (Bearer), sin sesión (ver rutas/app_android.py).
         "telemetria_lote_dispositivo", "dispositivo_login",
+        # El APK se baja con Chrome (fuera de la app, sin sesión). No trae
+        # datos de la finca: sin PIN no entra.
+        "descargar_app_android",
     }
 
     # Rate limit del login: el PIN individual son solo 4 dígitos (10.000

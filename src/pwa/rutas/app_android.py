@@ -20,6 +20,7 @@ código deja de servir.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -212,5 +213,16 @@ def registrar(app, ctx, h):
         if not os.path.exists(ruta):
             return jsonify({"ok": True, "disponible": False})
         fecha = datetime.fromtimestamp(os.path.getmtime(ruta)).strftime("%Y-%m-%d %H:%M")
+        # Número de versión que deja el workflow android junto al APK.
+        version_code = None
+        version = None
+        try:
+            with open(ruta[:-4] + ".json", encoding="utf-8") as f:
+                meta = json.load(f)
+            version_code = int(meta.get("version_code"))
+            version = str(meta.get("version") or "")
+        except (OSError, ValueError, TypeError):
+            pass
         return jsonify({"ok": True, "disponible": True, "fecha": fecha,
-                        "tamano_mb": round(os.path.getsize(ruta) / 1048576, 1)})
+                        "tamano_mb": round(os.path.getsize(ruta) / 1048576, 1),
+                        "version_code": version_code, "version": version})

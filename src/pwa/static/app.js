@@ -18996,6 +18996,7 @@
       var v = "";
       try { v = window.BitacoraAndroid.version(); } catch (e) {}
       estado.textContent = "Estás en la app" + (v ? " (versión " + v + ")" : "") + ". La ubicación se comparte de 5 a. m. a 7 p. m.";
+      revisarVersionApk(v, estado, btn);
       return;
     }
     fetch("/api/app-android").then(function (r) { return r.json(); }).then(function (d) {
@@ -19014,6 +19015,77 @@
       }
     }).catch(function () {});
   })();
+
+  /* ---------- App Android: aviso "Hay una versión nueva de la app" ----------
+     La versión instalada viene de la app ("1.N", N = versionCode) y la del
+     servidor de /api/app-android (archivo que deja el workflow android junto
+     al APK). Si la del servidor es mayor: letrero arriba y, al tocarlo, los
+     pasos para instalarla encima (no se borra nada). */
+  function numeroVersionApk(txt) {
+    var m = /(\d+)\s*$/.exec(String(txt || ""));
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function mostrarPasosActualizarApp(versionNueva) {
+    var viejo = document.getElementById("modal-actualizar-app");
+    if (viejo) viejo.parentNode.removeChild(viejo);
+    var fondo = document.createElement("div");
+    fondo.id = "modal-actualizar-app";
+    fondo.style.cssText = "position:fixed; inset:0; z-index:10060; background:rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; padding:16px;";
+    fondo.innerHTML = "<div class='card' style='max-width:420px; width:100%; padding:18px; margin:0;'>"
+      + "<h3 style='margin:0 0 6px;'>Versión nueva de la app" + (versionNueva ? " (" + esc(versionNueva) + ")" : "") + "</h3>"
+      + "<p style='margin:0 0 10px; font-size:14px; color:var(--texto-suave);'>Se instala encima de la que tiene. No se borra nada ni hay que volver a configurar.</p>"
+      + "<ol style='margin:0 0 14px; padding-left:20px; font-size:15px; line-height:1.6;'>"
+      + "<li>Toque <b>Descargar</b> (abajo). Se abre Chrome y baja el archivo.</li>"
+      + "<li>Toque el archivo <b>bitacora-campo.apk</b> cuando termine (sale abajo o en Descargas).</li>"
+      + "<li>Toque <b>Actualizar</b> o <b>Instalar</b>. Si pregunta, permita instalar de esta fuente.</li>"
+      + "<li>Abra otra vez <b>Bitácora JA</b>.</li>"
+      + "</ol>"
+      + "<a href='/descargar/app-android' class='tema-btn' style='display:block; text-align:center; text-decoration:none; padding:14px; font-size:16px; font-weight:700; background:var(--verde-marca); color:#fff; border:none;'>Descargar</a>"
+      + "<button type='button' class='tema-btn btn-sec' data-cerrar-actualizar style='width:100%; margin-top:8px; padding:10px;'>Ahora no</button>"
+      + "</div>";
+    fondo.addEventListener("click", function (e) {
+      if (e.target === fondo || (e.target.closest && e.target.closest("[data-cerrar-actualizar]"))) {
+        fondo.parentNode.removeChild(fondo);
+      }
+    });
+    document.body.appendChild(fondo);
+  }
+
+  function revisarVersionApk(instalada, estado, btn) {
+    var mia = numeroVersionApk(instalada);
+    if (!mia) return;
+    fetch("/api/app-android", { cache: "no-store", credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.disponible || !d.version_code || d.version_code <= mia) return;
+        if (estado) estado.textContent = "Hay una versión nueva de la app (" + (d.version || d.version_code) + "). Tiene la " + instalada + ".";
+        if (btn) {
+          btn.textContent = "Actualizar la app";
+          btn.style.display = "";
+          btn.onclick = function (e) { e.preventDefault(); mostrarPasosActualizarApp(d.version); };
+        }
+        var cerrado = false;
+        try { cerrado = sessionStorage.getItem("ja_apk_aviso_cerrado") === String(d.version_code); } catch (e) {}
+        if (cerrado || document.getElementById("aviso-app-nueva")) return;
+        var aviso = document.createElement("div");
+        aviso.id = "aviso-app-nueva";
+        aviso.className = "aviso-version-nueva";
+        aviso.setAttribute("role", "status");
+        aviso.innerHTML = "<button type='button' class='aviso-version-btn'>"
+          + icon("download", 16) + "<span>Hay una versión nueva de la app. <b>Toca para actualizar</b></span></button>"
+          + "<button type='button' class='aviso-version-cerrar' aria-label='Ahora no'>×</button>";
+        aviso.querySelector(".aviso-version-btn").addEventListener("click", function () { mostrarPasosActualizarApp(d.version); });
+        aviso.querySelector(".aviso-version-cerrar").addEventListener("click", function () {
+          try { sessionStorage.setItem("ja_apk_aviso_cerrado", String(d.version_code)); } catch (e) {}
+          aviso.parentNode.removeChild(aviso);
+        });
+        // Si también está el aviso de la página, este va debajo.
+        if (document.getElementById("aviso-version-nueva")) aviso.style.top = "calc(70px + env(safe-area-inset-top, 0px))";
+        document.body.appendChild(aviso);
+      })
+      .catch(function () {});
+  }
   /* ---------- Página dedicada /ficha/<tag> (destino del QR) ---------- */
   var fb = document.getElementById("ficha");
   function arrancarDesdeUrl() {
