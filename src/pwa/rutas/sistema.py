@@ -405,6 +405,11 @@ def registrar(app, ctx, h):
             fecha_req = request.args.get("fecha")
             res["rutas"] = db_map.resumen_rutas_operarios(fecha=fecha_req)
             res["rondas"] = [dict(r) for r in db_map.listar_rondas_campo(fecha=fecha_req, limite=50)]
+            try:
+                from ...engine.informe_rondas import informe_rondas_dia
+            except (ImportError, ValueError):
+                from src.engine.informe_rondas import informe_rondas_dia
+            res["informe"] = informe_rondas_dia(db_map, fecha=fecha_req)
             return jsonify(res)
         finally:
             db_map.close()

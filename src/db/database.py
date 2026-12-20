@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
@@ -119,6 +120,65 @@ MAPEO_TECNICOS_SG: dict[str, str] = {
 
 _PREFIJOS_DOCUMENTO = ("factura_", "recibo_")
 _RE_CAPTION_DOCUMENTO = re.compile(r"\b(factura|recibo)s?\b", re.IGNORECASE)
+
+
+def _metros_entre(a: dict, b: dict) -> float:
+    dlat = (float(b["lat"]) - float(a["lat"])) * 111320.0
+    dlon = (float(b["lon"]) - float(a["lon"])) * 111320.0 * math.cos(math.radians(float(b["lat"])))
+    return math.hypot(dlat, dlon)
+
+
+def potreros_estables_por_punto(pts: list[dict], salto_real_m: float = 25.0) -> list[int]:
+    """Para cada punto, el índice del punto que "manda" su potrero.
+
+    Parado junto a una cerca, el GPS se mueve 3-5 m y los puntos caen a uno y
+    otro lado (caso real 19-dic: 10 puntos seguidos en CASA ABAJO sin moverse
+    del CORRAL). Un tramo en otro potrero solo cuenta como cambio si en ese
+    tramo la persona llegó a alejarse al menos `salto_real_m` del último punto
+    del potrero donde estaba. Si no, esos puntos se cuentan en el potrero
+    anterior: se devuelve el índice de un punto de ese potrero.
+    """
+    # Tramos de puntos seguidos en el mismo potrero: (nombre, [índices]).
+    tramos: list[tuple[str, list[int]]] = []
+    for k, pt in enumerate(pts):
+        nom = pt.get("potrero_nombre") or "Área Externa"
+        if tramos and tramos[-1][0] == nom:
+            tramos[-1][1].append(k)
+        else:
+            tramos.append((nom, [k]))
+
+    dueno = [0] * len(pts)
+    actual = None
+    ancla = 0  # primer punto del potrero confirmado actual
+    ref = 0  # último punto en el potrero confirmado actual
+    for nom, idxs in tramos:
+        if actual is not None and nom != actual:
+            try:
+                lejos = max(_metros_entre(pts[ref], pts[k]) for k in idxs) >= salto_real_m
+            except (KeyError, TypeError, ValueError):
+                lejos = True  # sin coordenadas no se puede filtrar
+            if not lejos:
+                for k in idxs:
+                    dueno[k] = ancla
+                continue
+        if nom != actual:
+            actual = nom
+            ancla = idxs[0]
+        for k in idxs:
+            dueno[k] = ancla
+        ref = idxs[-1]
+    return dueno
+
+
+def secuencia_potreros_estable(pts: list[dict], salto_real_m: float = 25.0) -> list[dict[str, Any]]:
+    """Potreros visitados en orden, sin el ir y venir del GPS en los linderos."""
+    secuencia: list[dict[str, Any]] = []
+    ultimo = None
+    for k in potreros_estables_por_punto(pts, salto_real_m):
+        if k != ultimo:
+            secuencia.append({"potrero": pts[k].get("potrero_nombre") or "Área Externa", "hora": pts[k].get("hora")})
+            ultimo = k
+    return secuencia
 
 
 def _es_principal(fila) -> int:
@@ -3169,6 +3229,10 @@ class Database:
 
         for f in filas:
             ndvi_val = f["ndvi_promedio"]
+            # Sin lectura real el valor se INVENTA abajo a partir de días de
+            # ocupación/reposo; se marca para que el mapa no lo muestre como
+            # dato de satélite.
+            sin_lectura = ndvi_val is None
             if ndvi_val is None:
                 # Simular o inferir a partir de ocupación/reposo
                 d_ocup = f["dias_ocupacion"] or 0
@@ -3197,6 +3261,7 @@ class Database:
                 "aforo_kg_m2": round(aforo, 2),
                 "biomasa_ms_ha": round(biomasa, 1),
                 "fuente": f["fuente"] or "Sentinel-2 L2A",
+                "sin_lectura": sin_lectura,
             })
             suma_ndvi += ndvi_val
             con_datos += 1
@@ -4864,13 +4929,18 @@ class Database:
                              limite: int = 300) -> list[sqlite3.Row]:
         """Lista puntos cronológicos de telemetría de operarios."""
         f_iso = iso(fecha) if fecha else date.today().isoformat()
+        # Se toman los ÚLTIMOS `limite` puntos del día (y se devuelven en orden
+        # cronológico). Antes era ASC + LIMIT: un día con muchos puntos perdía
+        # toda la tarde y la ruta parecía cortarse a media mañana.
         if user_id:
             return self.query(
-                "SELECT * FROM telemetria_gps WHERE fecha = ? AND user_id = ? ORDER BY hora ASC, id ASC LIMIT ?",
+                "SELECT * FROM (SELECT * FROM telemetria_gps WHERE fecha = ? AND user_id = ? "
+                "ORDER BY hora DESC, id DESC LIMIT ?) ORDER BY hora ASC, id ASC",
                 (f_iso, int(user_id), limite)
             )
         return self.query(
-            "SELECT * FROM telemetria_gps WHERE fecha = ? ORDER BY hora ASC, id ASC LIMIT ?",
+            "SELECT * FROM (SELECT * FROM telemetria_gps WHERE fecha = ? "
+            "ORDER BY hora DESC, id DESC LIMIT ?) ORDER BY hora ASC, id ASC",
             (f_iso, limite)
         )
 
@@ -4895,14 +4965,7 @@ class Database:
             hora_inicio = pts[0].get("hora")
             hora_fin = pts[-1].get("hora")
 
-            # Secuencia de potreros sin repetición consecutiva
-            secuencia_potreros = []
-            ultimo_pot = None
-            for pt in pts:
-                p_nom = pt.get("potrero_nombre") or "Área Externa"
-                if p_nom != ultimo_pot:
-                    secuencia_potreros.append({"potrero": p_nom, "hora": pt.get("hora")})
-                    ultimo_pot = p_nom
+            secuencia_potreros = secuencia_potreros_estable(pts)
 
             resumen.append({
                 "user_id": uid,

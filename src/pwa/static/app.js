@@ -10443,9 +10443,17 @@
 
   /* ---------- GPS Potrero & Rondas de Campo ---------- */
   var _gpsUltimaPos = null;
+  // Fecha del celular (hora de Colombia). toISOString() da la fecha UTC: de
+  // 7 p. m. a medianoche ya es "mañana" y la auditoría salía vacía.
+  function fechaLocalHoy(dt) {
+    dt = dt || new Date();
+    return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+  }
   /* ---------- Telemetría Silenciosa GPS en Segundo Plano ---------- */
   function enviarTelemetriaSilenciosa(evento) {
     if (!navigator.geolocation) return;
+    // En la app Android el servicio ya manda la ubicación cada pocos minutos.
+    if (window.BitacoraAndroid && (evento === "latido_periodico" || evento === "apertura_app")) return;
     try {
       navigator.geolocation.getCurrentPosition(function (pos) {
         var lat = pos.coords.latitude;
@@ -10453,7 +10461,7 @@
         var acc = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
         var ahora = new Date();
         var horaStr = ahora.toTimeString().split(" ")[0];
-        var fechaStr = ahora.toISOString().slice(0, 10);
+        var fechaStr = fechaLocalHoy(ahora);
         var payload = {
           lat: lat,
           lon: lon,
@@ -10487,6 +10495,144 @@
     }
   }
 
+  // Nombre entendible del motivo de cada punto GPS (la tabla mostraba
+  // códigos como "latido_periodico" o "interaccion_app").
+  function nombreEventoGps(ev) {
+    ev = String(ev || "");
+    var fijos = {
+      apertura_app: "Abrió la app",
+      latido_periodico: "App abierta (cada 3 min)",
+      mapa_abierto: "Mapa abierto",
+      mapa_activo: "Mapa abierto",
+      interaccion_app: "Mapa abierto",
+      pesaje_manga: "Pesaje en manga",
+      captura_traslado_masivo: "Registro: traslado",
+      prueba_manual_gps: "Prueba manual",
+      prueba_manual_owner: "Prueba manual"
+    };
+    if (fijos[ev]) return fijos[ev];
+    if (ev.indexOf("captura_") === 0) return "Registro: " + ev.slice(8).replace(/_/g, " ");
+    return ev ? ev.replace(/_/g, " ") : "—";
+  }
+
+  // Mismos 4 colores que usa el servidor (COLORES_NDVI en mapa_data.py) +
+  // gris para potreros sin lectura. La leyenda anterior tenía 5 colores que
+  // no coincidían con los del mapa.
+  function leyendaVigor() {
+    function it(color, txt) {
+      return "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:" + color + ";'></span> " + txt + "</span>";
+    }
+    return "<span style='font-weight:700; margin-right:6px;'>Vigor del pasto (satélite):</span>"
+      + it("#2e7d32", "Excelente")
+      + it("#f9a825", "Óptimo / Reposo")
+      + it("#ef6c00", "Estrés / Poca biomasa")
+      + it("#c62828", "Crítico / Suelo desnudo")
+      + it("#9e9e9e", "Sin lectura");
+  }
+
+  // Informe del día para supervisar rondas: por persona, potreros donde
+  // estuvo y cuánto tiempo, rondas/conteos guardados, horas sin datos, y
+  // potreros con ganado que nadie visitó.
+  function horaCorta(hh) { return hh ? String(hh).slice(0, 5) : "—"; }
+  function minTexto(m) {
+    m = Number(m || 0);
+    if (m < 1) return "de paso";
+    if (m < 60) return m + " min";
+    return Math.floor(m / 60) + " h " + (m % 60 ? (m % 60) + " min" : "");
+  }
+  function renderInformeRondas(inf) {
+    if (!inf) return "";
+    var h = "<div class='card' style='padding:12px; margin:0 0 14px; border-left:5px solid var(--verde-marca);'>"
+      + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;'>"
+      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("users", 16) + "Informe del día · " + esc(fechaCorta(inf.fecha)) + "</h4>"
+      + "<button type='button' id='btn-informe-csv' class='tema-btn' style='font-size:12px; padding:4px 10px;'>" + icon("download", 13) + "Descargar</button>"
+      + "</div>";
+
+    var sinVisita = inf.potreros_con_ganado_sin_visita || [];
+    if (inf.potreros_con_ganado) {
+      if (sinVisita.length) {
+        h += "<div style='margin:10px 0; padding:10px; border-radius:8px; background:rgba(198,40,40,0.08); border:1px solid rgba(198,40,40,0.35);'>"
+          + "<b style='color:#c62828;'>" + icon("alertTriangle", 14) + sinVisita.length + " de " + inf.potreros_con_ganado + " potreros con ganado sin visitar</b>"
+          + "<div style='font-size:13px; margin-top:4px; line-height:1.6;'>"
+          + sinVisita.map(function (p) { return esc(p.nombre) + " <span style='color:var(--texto-suave);'>(" + p.animales + ")</span>"; }).join(" · ")
+          + "</div></div>";
+      } else {
+        h += "<div style='margin:10px 0; padding:10px; border-radius:8px; background:rgba(46,125,50,0.10); border:1px solid rgba(46,125,50,0.35);'>"
+          + "<b style='color:#2e7d32;'>" + icon("check", 14) + "Los " + inf.potreros_con_ganado + " potreros con ganado tuvieron visita</b></div>";
+      }
+    }
+
+    var personas = inf.personas || [];
+    if (!personas.length) {
+      h += "<p style='font-size:13px; color:var(--texto-suave); margin:8px 0;'>Nadie mandó ubicación ese día.</p>";
+    }
+    personas.forEach(function (p) {
+      var lugares = (p.lugares || []).filter(function (l) { return l.es_potrero; });
+      var otros = (p.lugares || []).filter(function (l) { return !l.es_potrero; });
+      h += "<div style='border:1px solid var(--borde); border-radius:8px; padding:10px; margin-top:10px;'>"
+        + "<div style='display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; align-items:center;'>"
+        + "<b style='font-size:15px;'>" + esc(p.nombre) + "</b>"
+        + "<span style='font-size:12.5px; color:var(--texto-suave);'>" + icon("clock", 12) + horaCorta(p.hora_inicio) + " a " + horaCorta(p.hora_fin) + "</span>"
+        + "</div>"
+        + "<div style='font-size:13px; margin:4px 0 6px;'>"
+        + "<b>" + (p.potreros_con_ganado_visitados || 0) + "</b> de " + (inf.potreros_con_ganado || 0) + " potreros con ganado"
+        + " · " + (p.rondas || []).length + " rondas guardadas"
+        + ((p.conteos || []).length ? " · " + p.conteos.length + " conteos" : "")
+        + "</div>";
+      if (lugares.length) {
+        h += "<div style='display:flex; flex-wrap:wrap; gap:6px;'>";
+        lugares.forEach(function (l) {
+          h += "<span class='chip-ruta' style='font-size:12.5px;'>" + icon("grass", 12) + esc(l.potrero) + " · <b>" + minTexto(l.minutos) + "</b> <small>(" + horaCorta(l.desde) + ")</small></span>";
+        });
+        h += "</div>";
+      } else {
+        h += "<div style='font-size:12.5px; color:var(--texto-suave);'>No estuvo dentro de ningún potrero.</div>";
+      }
+      if (otros.length) {
+        h += "<div style='font-size:12px; color:var(--texto-suave); margin-top:6px;'>Fuera de potreros: "
+          + otros.map(function (l) { return esc(l.potrero) + " " + minTexto(l.minutos); }).join(" · ") + "</div>";
+      }
+      if (p.minutos_sin_datos) {
+        h += "<div style='font-size:12px; color:#8a6d00; margin-top:6px;'>" + icon("alertTriangle", 12) + "Sin datos " + minTexto(p.minutos_sin_datos) + ": "
+          + (p.huecos || []).map(function (x) { return x.desde + "–" + x.hasta; }).join(", ") + "</div>";
+      }
+      h += "</div>";
+    });
+    h += "<p style='font-size:11.5px; color:var(--texto-suave); margin:10px 0 0;'>El celular solo manda ubicación con la app abierta. "
+      + "\"Sin datos\" no quiere decir que no trabajó: puede tener la app cerrada o el celular bloqueado.</p>";
+    h += "</div>";
+    return h;
+  }
+
+  function descargarInformeRondas(inf) {
+    if (!inf) return;
+    var lineas = [["Fecha", "Persona", "Potrero o lugar", "Es potrero", "Desde", "Hasta", "Minutos"]];
+    (inf.personas || []).forEach(function (p) {
+      (p.lugares || []).forEach(function (l) {
+        lineas.push([inf.fecha, p.nombre, l.potrero, l.es_potrero ? "Sí" : "No", horaCorta(l.desde), horaCorta(l.hasta), l.minutos]);
+      });
+      (p.rondas || []).forEach(function (r) {
+        lineas.push([inf.fecha, p.nombre, r.potrero_nombre || "", "Ronda guardada", horaCorta(r.hora), "", ""]);
+      });
+      (p.huecos || []).forEach(function (x) {
+        lineas.push([inf.fecha, p.nombre, "Sin datos", "", x.desde, x.hasta, x.minutos]);
+      });
+    });
+    (inf.potreros_con_ganado_sin_visita || []).forEach(function (pt) {
+      lineas.push([inf.fecha, "NADIE", pt.nombre + " (" + pt.animales + " animales)", "Sin visitar", "", "", ""]);
+    });
+    var csv = "\uFEFF" + lineas.map(function (row) {
+      return row.map(function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\r\n");
+    var url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "informe_rondas_" + inf.fecha + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+  }
+
   /* ---------- Vista Mapa Satelital Interactivo & Operarios ---------- */
   var _mapaInstancia = null;
   var _mapaCapaPotreros = null;
@@ -10498,6 +10644,7 @@
   var _mapaCircleSelf = null;
   var _mapaCapaSelf = null;
   var _mapaWatchGpsId = null;
+  var _mapaUltimoPing = null;
   var _mapaTimerRefresh = null;
 
   function renderMapa(d) {
@@ -10542,12 +10689,7 @@
         + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#00838f;'></span> En descanso (20-29d)</span>"
         + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#ef6c00;'></span> Recién salido (&lt;20d)</span>";
     } else if (_mapaModoActual === "vigor") {
-      h += "<span style='font-weight:700; margin-right:6px;'>Vigor Forrajero:</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#1b5e20;'></span> Excelente / Denso</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#388e3c;'></span> Bueno / Creciendo</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#fbc02d;'></span> Medio</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#f57c00;'></span> Bajo / Reposo</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#d32f2f;'></span> Crítico</span>";
+      h += leyendaVigor();
     } else {
       h += "<span style='font-weight:700; margin-right:6px;'>Capa:</span> Vista satelital óptica de alta resolución (Esri World Imagery) con linderos de potrero.";
     }
@@ -10592,7 +10734,7 @@
     // Sección de Auditoría de Rutas, Desplazamientos y Rondas GPS (Unificada)
     var rutas = (d && d.rutas) || [];
     var rondas = (d && d.rondas) || [];
-    var fFecha = (d && d.fecha_filtro) || _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+    var fFecha = (d && d.fecha_filtro) || _fechaFiltroRutas || fechaLocalHoy();
 
     h += "<div class='card' style='padding:14px; margin-top:14px;'>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;'>"
@@ -10606,6 +10748,8 @@
       + (rutas.length ? "<button type='button' id='btn-exportar-rutas-csv' class='tema-btn' style='font-size:12px; padding:4px 10px;'>" + icon("download", 13) + "Exportar CSV</button>" : "")
       + "</div>"
       + "</div>";
+
+    h += renderInformeRondas(d && d.informe);
 
     if (!rutas.length) {
       h += vacio("No hay desplazamientos registrados para la fecha " + fechaCorta(fFecha) + ". Los puntos GPS se capturan en segundo plano al interactuar con la app en campo.");
@@ -10647,7 +10791,7 @@
             + "<td>" + Number(pt.lat).toFixed(6) + "</td>"
             + "<td>" + Number(pt.lon).toFixed(6) + "</td>"
             + "<td>±" + (pt.precision_m ? Math.round(pt.precision_m) + " m" : "—") + "</td>"
-            + "<td><span class='chip gris' style='font-size:10.5px;'>" + esc(pt.evento_origen || "auto") + "</span></td>"
+            + "<td><span class='chip gris' style='font-size:10.5px;'>" + esc(nombreEventoGps(pt.evento_origen)) + "</span></td>"
             + "<td><a href='" + esc(mapsUrl) + "' target='_blank' rel='noopener' class='chip azul' style='font-size:10.5px; text-decoration:none;'>" + icon("map", 12) + "Maps</a></td>"
             + "</tr>";
         });
@@ -10800,7 +10944,7 @@
             + icon("ruler", 12) + "<b>Área:</b> " + p.area_has + " ha<br>"
             + icon("cow", 12) + "<b>Ocupación:</b> " + (nAnim > 0 ? ("<b>" + nAnim + " cabezas</b>") : "Desocupado") + "<br>"
             + icon("hourglass", 12) + "<b>Voisin:</b> " + esc(p.estado_voisin || "—") + "<br>"
-            + icon("leaf", 12) + "<b>Vigor NDVI:</b> " + (p.ndvi_valor != null ? ("<b>" + p.ndvi_valor.toFixed(3) + "</b> (" + esc(p.categoria_ndvi) + ")") : "—") + "<br>"
+            + icon("leaf", 12) + "<b>Vigor NDVI:</b> " + (p.ndvi_valor != null ? ("<b>" + p.ndvi_valor.toFixed(3) + "</b> (" + esc(p.categoria_ndvi) + ")" + (p.fecha_ndvi ? " · " + esc(p.fecha_ndvi) : "")) : "Sin lectura satelital") + "<br>"
             + (p.biomasa_kg_ha ? (icon("grass", 12) + "<b>Biomasa:</b> " + Math.round(p.biomasa_kg_ha) + " kg MS/ha<br>") : "")
             + "</div>";
 
@@ -10895,10 +11039,19 @@
         _mapaInstancia.setView([myLat, myLon], 16);
       }
 
+      // Con el mapa abierto el GPS entrega una posición casi cada segundo.
+      // Antes cada una se guardaba (una fila por segundo, sin precisión y
+      // con evento "interaccion_app" porque las claves no coincidían con el
+      // servidor). Ahora solo se guarda si pasó 1 minuto o se movió 25 m.
+      var ahoraMs = Date.now();
+      var ult = _mapaUltimoPing;
+      var movidoM = ult ? Math.sqrt(Math.pow((myLat - ult.lat) * 111320, 2) + Math.pow((myLon - ult.lon) * 111320 * Math.cos(myLat * Math.PI / 180), 2)) : Infinity;
+      if (ult && (ahoraMs - ult.t) < 60000 && movidoM < 25) return;
+      _mapaUltimoPing = { lat: myLat, lon: myLon, t: ahoraMs };
       fetch("/api/telemetria/ping", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lat: myLat, lon: myLon, accuracy: myAcc, evento: "mapa_activo" })
+        body: JSON.stringify({ lat: myLat, lon: myLon, precision_m: myAcc ? Math.round(myAcc) : null, evento_origen: "mapa_abierto" })
       }).catch(function () {});
     }
 
@@ -10938,12 +11091,7 @@
               + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#00838f;'></span> En descanso (20-29d)</span>"
               + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#ef6c00;'></span> Recién salido (&lt;20d)</span>";
           } else if (_mapaModoActual === "vigor") {
-            leyEl.innerHTML = "<span style='font-weight:700; margin-right:6px;'>Vigor Forrajero:</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#1b5e20;'></span> Excelente / Denso</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#388e3c;'></span> Bueno / Creciendo</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#fbc02d;'></span> Medio</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#f57c00;'></span> Bajo / Reposo</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#d32f2f;'></span> Crítico</span>";
+            leyEl.innerHTML = leyendaVigor();
           } else {
             leyEl.innerHTML = "<span style='font-weight:700; margin-right:6px;'>Capa:</span> Vista satelital óptica de alta resolución (Esri World Imagery) con linderos de potrero.";
           }
@@ -11037,6 +11185,19 @@
       });
     });
 
+    // Punto verde = dónde empezó el rastro, rojo = dónde terminó, con la
+    // hora: sin esto no se sabía hacia qué lado iba la línea punteada.
+    function marcarInicioFinRastro(latlngs, horaIni, horaFin) {
+      if (!latlngs || !latlngs.length || !_mapaCapaRastros) return;
+      function punto(ll, color, texto) {
+        var m = L.circleMarker(ll, { radius: 8, color: "#ffffff", weight: 2, fillColor: color, fillOpacity: 1 });
+        m.bindTooltip(texto, { permanent: true, direction: "top", offset: [0, -8] });
+        _mapaCapaRastros.addLayer(m);
+      }
+      punto(latlngs[0], "#2e7d32", "Inicio " + String(horaIni || "").slice(0, 5));
+      if (latlngs.length > 1) punto(latlngs[latlngs.length - 1], "#c62828", "Fin " + String(horaFin || "").slice(0, 5));
+    }
+
     qa("button[data-rastro-usuario]").forEach(function (b) {
       b.addEventListener("click", function () {
         var idx = parseInt(b.getAttribute("data-rastro-usuario"), 10);
@@ -11052,6 +11213,7 @@
           opacity: 0.85
         });
         _mapaCapaRastros.addLayer(poly);
+        marcarInicioFinRastro(latlngs, u.rastro_hoy[0][2], u.rastro_hoy[u.rastro_hoy.length - 1][2]);
         map.fitBounds(poly.getBounds(), { padding: [40, 40] });
         try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); }
       });
@@ -11073,6 +11235,7 @@
           opacity: 0.95
         });
         _mapaCapaRastros.addLayer(poly);
+        marcarInicioFinRastro(latlngs, r.puntos[0].hora, r.puntos[r.puntos.length - 1].hora);
         _mapaInstancia.fitBounds(poly.getBounds(), { padding: [35, 35] });
 
         var mapEl = document.getElementById("mapa-finca");
@@ -11132,10 +11295,13 @@
     }
 
     // Exportación CSV de Rutas
+    var btnInfCsv = document.getElementById("btn-informe-csv");
+    if (btnInfCsv) btnInfCsv.addEventListener("click", function () { descargarInformeRondas(d.informe); });
+
     var btnCsvRutas = document.getElementById("btn-exportar-rutas-csv");
     if (btnCsvRutas) {
       btnCsvRutas.addEventListener("click", function () {
-        var fFechaSel = _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+        var fFechaSel = _fechaFiltroRutas || fechaLocalHoy();
         var lineas = [["Usuario", "Rol", "Fecha", "Hora", "Potrero", "Latitud", "Longitud", "Precision_m", "Evento_Origen"]];
         (d.rutas || []).forEach(function (r) {
           (r.puntos || []).forEach(function (p) {
@@ -11173,7 +11339,7 @@
     var btnCsvRondas = document.getElementById("btn-exportar-rondas-csv");
     if (btnCsvRondas) {
       btnCsvRondas.addEventListener("click", function () {
-        var fFechaSel = _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+        var fFechaSel = _fechaFiltroRutas || fechaLocalHoy();
         exportarTablaCSV("rondas_campo_" + fFechaSel, "#tabla-rondas");
       });
     }
@@ -11185,7 +11351,7 @@
   var _gpsUltimaPos = null;
 
   function renderGps(d, fFecha) {
-    fFecha = fFecha || _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+    fFecha = fFecha || _fechaFiltroRutas || fechaLocalHoy();
     var rutas = (d && d.rutas) || [];
     var rondas = (d && d.rondas) || [];
 
@@ -11243,7 +11409,7 @@
 
         (r.puntos || []).forEach(function (pt) {
           var mapsUrl = "https://maps.google.com/?q=" + pt.lat + "," + pt.lon;
-          var origen = pt.evento_origen || "interaccion";
+          var origen = nombreEventoGps(pt.evento_origen);
           h += "<tr>"
             + "<td><b>" + esc(pt.hora) + "</b></td>"
             + "<td><b>" + esc(pt.potrero_nombre || "Área Externa") + "</b></td>"
@@ -11286,7 +11452,7 @@
   }
 
   function bindGps(d, fFecha) {
-    fFecha = fFecha || _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+    fFecha = fFecha || _fechaFiltroRutas || fechaLocalHoy();
 
     var btnRefrescar = document.getElementById("btn-refrescar-rutas");
     var inpFecha = document.getElementById("filtro-fecha-rutas");
@@ -14160,6 +14326,26 @@
     }
   }
 
+  /* ---------- App Android de la finca (GPS en segundo plano) ----------
+     Dentro de la app Android existe window.BitacoraAndroid. Si el celular
+     no tiene código, o lo tiene de otra persona, se pide uno al servidor y
+     se le pasa a la app, que desde ahí manda la ubicación sola aunque el
+     celular esté bloqueado (ver src/pwa/rutas/app_android.py). */
+  function vincularAppAndroid(u) {
+    var app = window.BitacoraAndroid;
+    if (!app || !u || u.user_id == null) return;
+    try {
+      if (String(app.usuarioVinculado() || "") === String(u.user_id)) return;
+    } catch (e) { return; }
+    fetch("/api/dispositivo/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ equipo: (navigator.userAgent || "").slice(0, 80) })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok && d.token) app.guardarToken(d.token, String(u.user_id), d.nombre || u.nombre || "");
+    }).catch(function () { /* se reintenta la próxima vez que abra */ });
+  }
+
   /* ---------- Usuario y Control de Acceso (RBAC) ---------- */
   var usuarioActual = null;
   function cargarUsuario() {
@@ -14170,6 +14356,7 @@
       usuarioActual = u || {};
       window.__usuarioActual = usuarioActual;
       aplicarRBAC(usuarioActual);
+      vincularAppAndroid(usuarioActual);
       return usuarioActual;
     }).catch(function () { /* modo seguro */ });
   }
@@ -17398,7 +17585,7 @@
         return;
       }
       if (animar) skeleton(vista, "mapa");
-      var fFecha = _fechaFiltroRutas || (q("#filtro-fecha-rutas") && q("#filtro-fecha-rutas").value) || new Date().toISOString().slice(0, 10);
+      var fFecha = _fechaFiltroRutas || (q("#filtro-fecha-rutas") && q("#filtro-fecha-rutas").value) || fechaLocalHoy();
       fetchJSON("/api/mapa/datos?fecha=" + encodeURIComponent(fFecha), function (d) {
         if (!vista) return;
         montarVista(vista, renderMapa(d), animar);
@@ -18610,6 +18797,8 @@
      localmente (el SW cachea /api/* y /media/* para el modo sin señal). */
   qa('a[href="/logout"]').forEach(function (a) {
     a.addEventListener("click", function (e) {
+      // App Android: al salir deja de mandar la ubicación de esta persona.
+      try { if (window.BitacoraAndroid) window.BitacoraAndroid.borrarToken(); } catch (eA) {}
       if (!("caches" in window)) return; // navegador sin soporte: deja el link normal
       e.preventDefault();
       caches.keys().then(function (keys) {
@@ -18772,6 +18961,29 @@
   setInterval(function () { if (document.visibilityState === "visible") comprobarVersion(); }, 30 * 60 * 1000);
   pintarEstadoVersion();
   setTimeout(comprobarVersion, 2500);
+
+  /* ---------- App Android (menú de usuario) ----------
+     Dentro de la app dice la versión; en el navegador muestra el botón de
+     descarga si el APK ya está en el servidor. */
+  (function pintarAppAndroid() {
+    var estado = document.getElementById("menu-android-estado");
+    var btn = document.getElementById("menu-btn-android");
+    if (!estado || !btn) return;
+    if (window.BitacoraAndroid) {
+      var v = "";
+      try { v = window.BitacoraAndroid.version(); } catch (e) {}
+      estado.textContent = "Estás en la app" + (v ? " (versión " + v + ")" : "") + ". La ubicación se comparte de 5 a. m. a 7 p. m.";
+      return;
+    }
+    fetch("/api/app-android").then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.disponible) {
+        estado.textContent = "Para que la ubicación se registre con el celular bloqueado. Versión del " + d.fecha + " · " + d.tamano_mb + " MB.";
+        btn.style.display = "";
+      } else {
+        estado.textContent = "Todavía no está publicada.";
+      }
+    }).catch(function () {});
+  })();
   /* ---------- Página dedicada /ficha/<tag> (destino del QR) ---------- */
   var fb = document.getElementById("ficha");
   function arrancarDesdeUrl() {

@@ -472,7 +472,7 @@
         return;
       }
       if (animar) skeleton(vista, "mapa");
-      var fFecha = _fechaFiltroRutas || (q("#filtro-fecha-rutas") && q("#filtro-fecha-rutas").value) || new Date().toISOString().slice(0, 10);
+      var fFecha = _fechaFiltroRutas || (q("#filtro-fecha-rutas") && q("#filtro-fecha-rutas").value) || fechaLocalHoy();
       fetchJSON("/api/mapa/datos?fecha=" + encodeURIComponent(fFecha), function (d) {
         if (!vista) return;
         montarVista(vista, renderMapa(d), animar);

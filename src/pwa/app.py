@@ -864,6 +864,9 @@ def crear_app(db_path: str = DB_PATH_DEFAULT, users_file: str = USERS_FILE_DEFAU
         # WebAuthn: el login con huella ocurre SIN sesión todavía. El POST ya
         # queda protegido por el chequeo de Origin/Referer de más abajo.
         "webauthn_disponible", "webauthn_login_opciones", "webauthn_login_verificar",
+        # App Android: el servicio de GPS manda puntos con el código propio
+        # del celular (Bearer), sin sesión (ver rutas/app_android.py).
+        "telemetria_lote_dispositivo",
     }
 
     # Rate limit del login: el PIN individual son solo 4 dígitos (10.000

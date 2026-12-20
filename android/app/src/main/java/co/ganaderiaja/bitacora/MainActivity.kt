@@ -1,0 +1,237 @@
+package co.ganaderiaja.bitacora
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+
+/**
+ * Abre la bitácora (la misma página de siempre) y pide los permisos para
+ * compartir la ubicación durante la jornada. La página le pasa a la app el
+ * código del celular cuando el operario entra con su PIN.
+ */
+class MainActivity : Activity() {
+
+    private lateinit var web: WebView
+    private var archivoCallback: ValueCallback<Array<Uri>>? = null
+    private var fotoCamara: Uri? = null
+    private val pedirPermisos = 10
+    private val pedirSiempre = 11
+    private val elegirArchivo = 20
+
+    private val host: String by lazy { Uri.parse(BuildConfig.URL_BITACORA).host ?: "" }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        setContentView(web)
+
+        val s = web.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.databaseEnabled = true
+        s.setGeolocationEnabled(true)
+        s.mediaPlaybackRequiresUserGesture = false
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        s.userAgentString = s.userAgentString + " BitacoraAndroid/" + BuildConfig.VERSION_NAME
+
+        web.addJavascriptInterface(Puente(), "BitacoraAndroid")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                val u = req.url
+                if (u.host == host) return false
+                // Enlaces de afuera (Google Maps, WhatsApp...): en su app.
+                try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) {}
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                callback.invoke(origin, Uri.parse(origin).host == host, false)
+            }
+
+            override fun onShowFileChooser(
+                view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams
+            ): Boolean {
+                archivoCallback?.onReceiveValue(null)
+                archivoCallback = callback
+                abrirSelectorArchivo(params)
+                return true
+            }
+        }
+        web.setDownloadListener { url, _, _, _, _ ->
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+        }
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(BuildConfig.URL_BITACORA + "/")
+        pedirPermisosBasicos()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        GpsService.iniciar(this)
+    }
+
+    @Deprecated("Se usa onBackPressed por compatibilidad con Android 7")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    // ------------------------------------------------------------- permisos
+    private fun pedirPermisosBasicos() {
+        val faltan = mutableListOf<String>()
+        if (!tiene(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            faltan += Manifest.permission.ACCESS_FINE_LOCATION
+            faltan += Manifest.permission.ACCESS_COARSE_LOCATION
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !tiene(Manifest.permission.POST_NOTIFICATIONS)) {
+            faltan += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (faltan.isNotEmpty()) {
+            requestPermissions(faltan.toTypedArray(), pedirPermisos)
+        } else {
+            despuesDePermisos()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permisos: Array<out String>, resultados: IntArray) {
+        super.onRequestPermissionsResult(code, permisos, resultados)
+        if (code == pedirPermisos) despuesDePermisos()
+        if (code == pedirSiempre) pedirBateria()
+    }
+
+    private fun despuesDePermisos() {
+        if (!tiene(Manifest.permission.ACCESS_FINE_LOCATION)) return
+        GpsService.iniciar(this)
+        // "Permitir todo el tiempo": así el GPS sigue si Android reinicia el servicio.
+        if (Build.VERSION.SDK_INT >= 29 && !tiene(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            && !Ajustes.yaPidioSiempre(this)) {
+            Ajustes.marcarPidioSiempre(this)
+            AlertDialog.Builder(this)
+                .setTitle("Ubicación todo el tiempo")
+                .setMessage("Para registrar los recorridos con el celular bloqueado, en la siguiente pantalla elija \"Permitir todo el tiempo\".")
+                .setPositiveButton("Entendido") { _, _ ->
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), pedirSiempre)
+                }
+                .setNegativeButton("Ahora no") { _, _ -> pedirBateria() }
+                .show()
+        } else {
+            pedirBateria()
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun pedirBateria() {
+        if (Build.VERSION.SDK_INT < 23 || Ajustes.yaPidioBateria(this)) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        Ajustes.marcarPidioBateria(this)
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {}
+    }
+
+    private fun tiene(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    // ------------------------------------------------------ fotos y archivos
+    private fun abrirSelectorArchivo(params: WebChromeClient.FileChooserParams) {
+        val aceptaImagen = params.acceptTypes.isEmpty() || params.acceptTypes.any { it.isBlank() || it.startsWith("image") }
+        var camara: Intent? = null
+        if (aceptaImagen) {
+            try {
+                val dir = File(cacheDir, "fotos").apply { mkdirs() }
+                val f = File.createTempFile("foto_", ".jpg", dir)
+                fotoCamara = FileProvider.getUriForFile(this, "$packageName.fotos", f)
+                camara = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, fotoCamara)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                camara = null
+            }
+        }
+        val intento = if (params.isCaptureEnabled && camara != null) {
+            camara
+        } else {
+            val elegir = params.createIntent()
+            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                elegir.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            Intent.createChooser(elegir, "Elegir foto o archivo").apply {
+                if (camara != null) putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camara))
+            }
+        }
+        try {
+            startActivityForResult(intento, elegirArchivo)
+        } catch (_: Exception) {
+            archivoCallback?.onReceiveValue(null)
+            archivoCallback = null
+        }
+    }
+
+    @Deprecated("startActivityForResult se usa por compatibilidad sin androidx.activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != elegirArchivo) return
+        val cb = archivoCallback ?: return
+        archivoCallback = null
+        if (resultCode != RESULT_OK) {
+            cb.onReceiveValue(null)
+            return
+        }
+        val uris = mutableListOf<Uri>()
+        data?.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris += cd.getItemAt(i).uri }
+        data?.data?.let { if (uris.isEmpty()) uris += it }
+        if (uris.isEmpty()) {
+            val foto = fotoCamara
+            if (foto != null) uris += foto
+        }
+        cb.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+    }
+
+    // ------------------------------------------- puente con la página (JS)
+    inner class Puente {
+        @JavascriptInterface
+        fun usuarioVinculado(): String = if (Ajustes.token(this@MainActivity) != null) Ajustes.usuario(this@MainActivity) else ""
+
+        @JavascriptInterface
+        fun guardarToken(token: String, usuario: String, nombre: String) {
+            if (token.isBlank()) return
+            Ajustes.guardar(this@MainActivity, token, usuario, nombre)
+            runOnUiThread { GpsService.iniciar(this@MainActivity) }
+        }
+
+        @JavascriptInterface
+        fun borrarToken() {
+            Ajustes.borrar(this@MainActivity)
+            runOnUiThread { GpsService.detener(this@MainActivity) }
+        }
+
+        @JavascriptInterface
+        fun version(): String = BuildConfig.VERSION_NAME
+    }
+}
