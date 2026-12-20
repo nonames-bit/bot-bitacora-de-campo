@@ -222,6 +222,41 @@
     }
   }
 
+  // Nombre entendible del motivo de cada punto GPS (la tabla mostraba
+  // códigos como "latido_periodico" o "interaccion_app").
+  function nombreEventoGps(ev) {
+    ev = String(ev || "");
+    var fijos = {
+      apertura_app: "Abrió la app",
+      latido_periodico: "App abierta (cada 3 min)",
+      mapa_abierto: "Mapa abierto",
+      mapa_activo: "Mapa abierto",
+      interaccion_app: "Mapa abierto",
+      pesaje_manga: "Pesaje en manga",
+      captura_traslado_masivo: "Registro: traslado",
+      prueba_manual_gps: "Prueba manual",
+      prueba_manual_owner: "Prueba manual"
+    };
+    if (fijos[ev]) return fijos[ev];
+    if (ev.indexOf("captura_") === 0) return "Registro: " + ev.slice(8).replace(/_/g, " ");
+    return ev ? ev.replace(/_/g, " ") : "—";
+  }
+
+  // Mismos 4 colores que usa el servidor (COLORES_NDVI en mapa_data.py) +
+  // gris para potreros sin lectura. La leyenda anterior tenía 5 colores que
+  // no coincidían con los del mapa.
+  function leyendaVigor() {
+    function it(color, txt) {
+      return "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:" + color + ";'></span> " + txt + "</span>";
+    }
+    return "<span style='font-weight:700; margin-right:6px;'>Vigor del pasto (satélite):</span>"
+      + it("#2e7d32", "Excelente")
+      + it("#f9a825", "Óptimo / Reposo")
+      + it("#ef6c00", "Estrés / Poca biomasa")
+      + it("#c62828", "Crítico / Suelo desnudo")
+      + it("#9e9e9e", "Sin lectura");
+  }
+
   /* ---------- Vista Mapa Satelital Interactivo & Operarios ---------- */
   var _mapaInstancia = null;
   var _mapaCapaPotreros = null;
@@ -233,6 +268,7 @@
   var _mapaCircleSelf = null;
   var _mapaCapaSelf = null;
   var _mapaWatchGpsId = null;
+  var _mapaUltimoPing = null;
   var _mapaTimerRefresh = null;
 
   function renderMapa(d) {
@@ -277,12 +313,7 @@
         + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#00838f;'></span> En descanso (20-29d)</span>"
         + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#ef6c00;'></span> Recién salido (&lt;20d)</span>";
     } else if (_mapaModoActual === "vigor") {
-      h += "<span style='font-weight:700; margin-right:6px;'>Vigor Forrajero:</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#1b5e20;'></span> Excelente / Denso</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#388e3c;'></span> Bueno / Creciendo</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#fbc02d;'></span> Medio</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#f57c00;'></span> Bajo / Reposo</span>"
-        + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#d32f2f;'></span> Crítico</span>";
+      h += leyendaVigor();
     } else {
       h += "<span style='font-weight:700; margin-right:6px;'>Capa:</span> Vista satelital óptica de alta resolución (Esri World Imagery) con linderos de potrero.";
     }
@@ -382,7 +413,7 @@
             + "<td>" + Number(pt.lat).toFixed(6) + "</td>"
             + "<td>" + Number(pt.lon).toFixed(6) + "</td>"
             + "<td>±" + (pt.precision_m ? Math.round(pt.precision_m) + " m" : "—") + "</td>"
-            + "<td><span class='chip gris' style='font-size:10.5px;'>" + esc(pt.evento_origen || "auto") + "</span></td>"
+            + "<td><span class='chip gris' style='font-size:10.5px;'>" + esc(nombreEventoGps(pt.evento_origen)) + "</span></td>"
             + "<td><a href='" + esc(mapsUrl) + "' target='_blank' rel='noopener' class='chip azul' style='font-size:10.5px; text-decoration:none;'>" + icon("map", 12) + "Maps</a></td>"
             + "</tr>";
         });
@@ -535,7 +566,7 @@
             + icon("ruler", 12) + "<b>Área:</b> " + p.area_has + " ha<br>"
             + icon("cow", 12) + "<b>Ocupación:</b> " + (nAnim > 0 ? ("<b>" + nAnim + " cabezas</b>") : "Desocupado") + "<br>"
             + icon("hourglass", 12) + "<b>Voisin:</b> " + esc(p.estado_voisin || "—") + "<br>"
-            + icon("leaf", 12) + "<b>Vigor NDVI:</b> " + (p.ndvi_valor != null ? ("<b>" + p.ndvi_valor.toFixed(3) + "</b> (" + esc(p.categoria_ndvi) + ")") : "—") + "<br>"
+            + icon("leaf", 12) + "<b>Vigor NDVI:</b> " + (p.ndvi_valor != null ? ("<b>" + p.ndvi_valor.toFixed(3) + "</b> (" + esc(p.categoria_ndvi) + ")" + (p.fecha_ndvi ? " · " + esc(p.fecha_ndvi) : "")) : "Sin lectura satelital") + "<br>"
             + (p.biomasa_kg_ha ? (icon("grass", 12) + "<b>Biomasa:</b> " + Math.round(p.biomasa_kg_ha) + " kg MS/ha<br>") : "")
             + "</div>";
 
@@ -630,10 +661,19 @@
         _mapaInstancia.setView([myLat, myLon], 16);
       }
 
+      // Con el mapa abierto el GPS entrega una posición casi cada segundo.
+      // Antes cada una se guardaba (una fila por segundo, sin precisión y
+      // con evento "interaccion_app" porque las claves no coincidían con el
+      // servidor). Ahora solo se guarda si pasó 1 minuto o se movió 25 m.
+      var ahoraMs = Date.now();
+      var ult = _mapaUltimoPing;
+      var movidoM = ult ? Math.sqrt(Math.pow((myLat - ult.lat) * 111320, 2) + Math.pow((myLon - ult.lon) * 111320 * Math.cos(myLat * Math.PI / 180), 2)) : Infinity;
+      if (ult && (ahoraMs - ult.t) < 60000 && movidoM < 25) return;
+      _mapaUltimoPing = { lat: myLat, lon: myLon, t: ahoraMs };
       fetch("/api/telemetria/ping", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lat: myLat, lon: myLon, accuracy: myAcc, evento: "mapa_activo" })
+        body: JSON.stringify({ lat: myLat, lon: myLon, precision_m: myAcc ? Math.round(myAcc) : null, evento_origen: "mapa_abierto" })
       }).catch(function () {});
     }
 
@@ -673,12 +713,7 @@
               + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#00838f;'></span> En descanso (20-29d)</span>"
               + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#ef6c00;'></span> Recién salido (&lt;20d)</span>";
           } else if (_mapaModoActual === "vigor") {
-            leyEl.innerHTML = "<span style='font-weight:700; margin-right:6px;'>Vigor Forrajero:</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#1b5e20;'></span> Excelente / Denso</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#388e3c;'></span> Bueno / Creciendo</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#fbc02d;'></span> Medio</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#f57c00;'></span> Bajo / Reposo</span>"
-              + "<span class='mapa-leyenda-item'><span class='leyenda-muestra' style='background:#d32f2f;'></span> Crítico</span>";
+            leyEl.innerHTML = leyendaVigor();
           } else {
             leyEl.innerHTML = "<span style='font-weight:700; margin-right:6px;'>Capa:</span> Vista satelital óptica de alta resolución (Esri World Imagery) con linderos de potrero.";
           }
@@ -772,6 +807,19 @@
       });
     });
 
+    // Punto verde = dónde empezó el rastro, rojo = dónde terminó, con la
+    // hora: sin esto no se sabía hacia qué lado iba la línea punteada.
+    function marcarInicioFinRastro(latlngs, horaIni, horaFin) {
+      if (!latlngs || !latlngs.length || !_mapaCapaRastros) return;
+      function punto(ll, color, texto) {
+        var m = L.circleMarker(ll, { radius: 8, color: "#ffffff", weight: 2, fillColor: color, fillOpacity: 1 });
+        m.bindTooltip(texto, { permanent: true, direction: "top", offset: [0, -8] });
+        _mapaCapaRastros.addLayer(m);
+      }
+      punto(latlngs[0], "#2e7d32", "Inicio " + String(horaIni || "").slice(0, 5));
+      if (latlngs.length > 1) punto(latlngs[latlngs.length - 1], "#c62828", "Fin " + String(horaFin || "").slice(0, 5));
+    }
+
     qa("button[data-rastro-usuario]").forEach(function (b) {
       b.addEventListener("click", function () {
         var idx = parseInt(b.getAttribute("data-rastro-usuario"), 10);
@@ -787,6 +835,7 @@
           opacity: 0.85
         });
         _mapaCapaRastros.addLayer(poly);
+        marcarInicioFinRastro(latlngs, u.rastro_hoy[0][2], u.rastro_hoy[u.rastro_hoy.length - 1][2]);
         map.fitBounds(poly.getBounds(), { padding: [40, 40] });
         try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); }
       });
@@ -808,6 +857,7 @@
           opacity: 0.95
         });
         _mapaCapaRastros.addLayer(poly);
+        marcarInicioFinRastro(latlngs, r.puntos[0].hora, r.puntos[r.puntos.length - 1].hora);
         _mapaInstancia.fitBounds(poly.getBounds(), { padding: [35, 35] });
 
         var mapEl = document.getElementById("mapa-finca");
@@ -978,7 +1028,7 @@
 
         (r.puntos || []).forEach(function (pt) {
           var mapsUrl = "https://maps.google.com/?q=" + pt.lat + "," + pt.lon;
-          var origen = pt.evento_origen || "interaccion";
+          var origen = nombreEventoGps(pt.evento_origen);
           h += "<tr>"
             + "<td><b>" + esc(pt.hora) + "</b></td>"
             + "<td><b>" + esc(pt.potrero_nombre || "Área Externa") + "</b></td>"

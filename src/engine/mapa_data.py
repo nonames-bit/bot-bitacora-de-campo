@@ -28,6 +28,8 @@ COLORES_NDVI = {
     "ESTRÉS / BAJA BIOMASA": "#ef6c00",  # Naranja
     "CRÍTICO / SUELO DESNUDO": "#c62828",  # Rojo
 }
+SIN_LECTURA_NDVI = "SIN LECTURA"
+COLOR_SIN_LECTURA = "#9e9e9e"  # Gris
 
 def color_voisin(n_animales: int, dias_ocupacion: Optional[int], dias_reposo: Optional[int]) -> tuple[str, str]:
     """Retorna (color_hex, estado_texto) según las Leyes de André Voisin."""
@@ -118,8 +120,12 @@ def datos_mapa_finca(db: Database) -> dict[str, Any]:
         tags_preview = tags_por_potrero.get(p_id, [])
 
         ndvi_info = ndvi_por_potrero.get(p_id) or {}
-        categoria_ndvi = ndvi_info.get("categoria") or "ÓPTIMO / REPOSO"
-        color_n = COLORES_NDVI.get(categoria_ndvi, "#2e7d32")
+        if ndvi_info.get("sin_lectura"):
+            ndvi_info = {}
+        # Sin lectura satelital se pinta gris: antes se inventaba "ÓPTIMO /
+        # REPOSO" (amarillo) y parecía un dato real.
+        categoria_ndvi = ndvi_info.get("categoria") or SIN_LECTURA_NDVI
+        color_n = COLORES_NDVI.get(categoria_ndvi, COLOR_SIN_LECTURA)
 
         c_voisin, estado_v = color_voisin(n_anim, p["dias_ocupacion"], p["dias_reposo"])
 
@@ -140,7 +146,7 @@ def datos_mapa_finca(db: Database) -> dict[str, Any]:
                 "estado_voisin": estado_v,
                 "color_voisin": c_voisin,
                 "ndvi_valor": ndvi_info.get("ndvi"),
-                "biomasa_kg_ha": ndvi_info.get("biomasa_kg_ha"),
+                "biomasa_kg_ha": ndvi_info.get("biomasa_ms_ha") or ndvi_info.get("biomasa_kg_ha"),
                 "categoria_ndvi": categoria_ndvi,
                 "color_ndvi": color_n,
                 "fecha_ndvi": ndvi_info.get("fecha"),
@@ -212,9 +218,12 @@ def datos_mapa_finca(db: Database) -> dict[str, Any]:
             """SELECT lat, lon, hora, potrero_nombre
                FROM telemetria_gps
                WHERE user_id = ? AND fecha = ?
-               ORDER BY hora ASC, id ASC LIMIT 50""",
+               ORDER BY hora DESC, id DESC LIMIT 300""",
             (pt["user_id"], hoy_iso)
         )
+        # Los últimos 300 puntos, en orden de hora. Antes eran los PRIMEROS 50
+        # del día: "Ver rastro" mostraba solo la madrugada.
+        pts_hoy = list(reversed(pts_hoy))
 
         lat_u = float(pt["lat"])
         lon_u = float(pt["lon"])
