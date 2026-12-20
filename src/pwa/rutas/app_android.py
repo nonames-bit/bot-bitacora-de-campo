@@ -154,6 +154,50 @@ def registrar(app, ctx, h):
         finally:
             db.close()
 
+    @app.post("/api/dispositivo/login")
+    def dispositivo_login():
+        """Entrar con huella dentro de la app Android.
+
+        La app pide la huella (o el bloqueo del celular) y, si la persona la
+        pasa, manda el código de ese celular. El código solo existe si esa
+        persona ya entró antes con su PIN en ese celular; se borra al cerrar
+        sesión.
+        """
+        auth = request.headers.get("Authorization") or ""
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token:
+            return jsonify({"ok": False, "error": "Falta el código del celular."}), 401
+        db = _db(db_path)
+        try:
+            _tabla(db)
+            fila = db.query_one(
+                "SELECT id, user_id FROM dispositivos_gps WHERE token_hash = ? AND activo = 1",
+                (_hash(token),),
+            )
+        finally:
+            db.close()
+        if not fila:
+            return jsonify({"ok": False, "error": "Entre con su PIN una vez en este celular."}), 401
+        try:
+            try:
+                from ...server.auth import Auth
+            except (ImportError, ValueError):
+                from src.server.auth import Auth  # type: ignore
+            usuario = next((u for u in Auth(users_file).usuarios
+                            if str(u.get("user_id")) == str(fila["user_id"])), None)
+        except Exception:
+            usuario = None
+        if not usuario or not _rol_de(fila["user_id"], users_file):
+            return jsonify({"ok": False, "error": "Usuario revocado."}), 401
+        session.clear()
+        session["autenticado"] = True
+        session["user_id"] = usuario.get("user_id")
+        session["telegram_id"] = usuario.get("telegram_id")
+        session["nombre"] = usuario.get("nombre") or "Usuario"
+        session["rol"] = usuario.get("rol") or "TRABAJADOR"
+        session["avatar"] = usuario.get("avatar") or "vaquero"
+        return jsonify({"ok": True, "nombre": session["nombre"]})
+
     @app.get("/descargar/app-android")
     def descargar_app_android():
         ruta = ruta_apk()

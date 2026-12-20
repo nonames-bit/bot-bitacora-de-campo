@@ -168,6 +168,13 @@
 ]
 ],
 [
+"/api/dispositivo/login",
+"dispositivo_login",
+[
+"POST"
+]
+],
+[
 "/api/dispositivo/token",
 "dispositivo_token",
 [
