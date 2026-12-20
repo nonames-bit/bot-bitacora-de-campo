@@ -446,6 +446,8 @@
      localmente (el SW cachea /api/* y /media/* para el modo sin señal). */
   qa('a[href="/logout"]').forEach(function (a) {
     a.addEventListener("click", function (e) {
+      // App Android: al salir deja de mandar la ubicación de esta persona.
+      try { if (window.BitacoraAndroid) window.BitacoraAndroid.borrarToken(); } catch (eA) {}
       if (!("caches" in window)) return; // navegador sin soporte: deja el link normal
       e.preventDefault();
       caches.keys().then(function (keys) {

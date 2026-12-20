@@ -187,6 +187,8 @@
   /* ---------- Telemetría Silenciosa GPS en Segundo Plano ---------- */
   function enviarTelemetriaSilenciosa(evento) {
     if (!navigator.geolocation) return;
+    // En la app Android el servicio ya manda la ubicación cada pocos minutos.
+    if (window.BitacoraAndroid && (evento === "latido_periodico" || evento === "apertura_app")) return;
     try {
       navigator.geolocation.getCurrentPosition(function (pos) {
         var lat = pos.coords.latitude;

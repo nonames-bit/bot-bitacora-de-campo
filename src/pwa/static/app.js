@@ -10452,6 +10452,8 @@
   /* ---------- Telemetría Silenciosa GPS en Segundo Plano ---------- */
   function enviarTelemetriaSilenciosa(evento) {
     if (!navigator.geolocation) return;
+    // En la app Android el servicio ya manda la ubicación cada pocos minutos.
+    if (window.BitacoraAndroid && (evento === "latido_periodico" || evento === "apertura_app")) return;
     try {
       navigator.geolocation.getCurrentPosition(function (pos) {
         var lat = pos.coords.latitude;
@@ -14324,6 +14326,26 @@
     }
   }
 
+  /* ---------- App Android de la finca (GPS en segundo plano) ----------
+     Dentro de la app Android existe window.BitacoraAndroid. Si el celular
+     no tiene código, o lo tiene de otra persona, se pide uno al servidor y
+     se le pasa a la app, que desde ahí manda la ubicación sola aunque el
+     celular esté bloqueado (ver src/pwa/rutas/app_android.py). */
+  function vincularAppAndroid(u) {
+    var app = window.BitacoraAndroid;
+    if (!app || !u || u.user_id == null) return;
+    try {
+      if (String(app.usuarioVinculado() || "") === String(u.user_id)) return;
+    } catch (e) { return; }
+    fetch("/api/dispositivo/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ equipo: (navigator.userAgent || "").slice(0, 80) })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok && d.token) app.guardarToken(d.token, String(u.user_id), d.nombre || u.nombre || "");
+    }).catch(function () { /* se reintenta la próxima vez que abra */ });
+  }
+
   /* ---------- Usuario y Control de Acceso (RBAC) ---------- */
   var usuarioActual = null;
   function cargarUsuario() {
@@ -14334,6 +14356,7 @@
       usuarioActual = u || {};
       window.__usuarioActual = usuarioActual;
       aplicarRBAC(usuarioActual);
+      vincularAppAndroid(usuarioActual);
       return usuarioActual;
     }).catch(function () { /* modo seguro */ });
   }
@@ -18774,6 +18797,8 @@
      localmente (el SW cachea /api/* y /media/* para el modo sin señal). */
   qa('a[href="/logout"]').forEach(function (a) {
     a.addEventListener("click", function (e) {
+      // App Android: al salir deja de mandar la ubicación de esta persona.
+      try { if (window.BitacoraAndroid) window.BitacoraAndroid.borrarToken(); } catch (eA) {}
       if (!("caches" in window)) return; // navegador sin soporte: deja el link normal
       e.preventDefault();
       caches.keys().then(function (keys) {
