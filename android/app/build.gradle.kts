@@ -61,4 +61,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Avisos nativos (Firebase Cloud Messaging). Sin el plugin google-services:
+    // los datos del proyecto llegan del servidor (ver Avisos.kt).
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

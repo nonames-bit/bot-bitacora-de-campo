@@ -84,16 +84,26 @@ def registrar(app, ctx, h):
         return [s_ for s_ in db_p.listar_push_suscripciones(solo_user_ids=[uid])
                 if str(s_.get("endpoint") or "").startswith("http") and s_.get("p256dh") and s_.get("auth")]
 
+    def _celulares_app_del_usuario(db_p) -> list:
+        """Celulares con la app Android registrados para avisos de Firebase."""
+        from ...server import fcm_sender
+        uid = session.get("user_id")
+        if uid is None:
+            return []
+        return [s_ for s_ in db_p.listar_push_suscripciones(solo_user_ids=[uid])
+                if str(s_.get("endpoint") or "").startswith(fcm_sender.PREFIJO)]
+
     @app.get("/api/push/estado")
     def api_push_estado():
         """Diagnóstico real: ¿el servidor puede enviar push (llaves VAPID y
         pywebpush) y este usuario tiene suscripciones reales? Antes la PWA
         solo miraba el permiso del navegador y decía "activas" aunque el
         servidor no pudiera enviar nada."""
-        from ...server import push_sender
+        from ...server import fcm_sender, push_sender
         db_p = _db(db_path)
         try:
             reales = _suscripciones_del_usuario(db_p)
+            app_cel = _celulares_app_del_usuario(db_p)
         finally:
             db_p.close()
         return jsonify({
@@ -102,6 +112,9 @@ def registrar(app, ctx, h):
             "vapid_publica": bool(os.getenv("VAPID_PUBLIC_KEY")),
             "libreria": push_sender.webpush is not None,
             "suscripciones_reales": len(reales),
+            # App Android (avisos nativos por Firebase).
+            "app_listo": fcm_sender.configurado(),
+            "app_celulares": len(app_cel),
         })
 
     @app.post("/api/push/probar")
@@ -109,13 +122,17 @@ def registrar(app, ctx, h):
         """Envía un push REAL (por el servicio de notificaciones del
         navegador) solo a los dispositivos del usuario en sesión: si llega
         con la app cerrada, toda la cadena funciona."""
-        from ...server import push_sender
-        if not push_sender.vapid_configurado():
+        from ...server import fcm_sender, push_sender
+        hay_web = push_sender.vapid_configurado()
+        hay_app = fcm_sender.configurado()
+        if not hay_web and not hay_app:
             return jsonify({"ok": False, "motivo": "servidor_sin_llaves",
                             "error": "El servidor no tiene llaves VAPID: no puede enviar notificaciones."})
         db_p = _db(db_path)
         try:
-            if not _suscripciones_del_usuario(db_p):
+            tiene_web = hay_web and bool(_suscripciones_del_usuario(db_p))
+            tiene_app = hay_app and bool(_celulares_app_del_usuario(db_p))
+            if not tiene_web and not tiene_app:
                 return jsonify({"ok": False, "motivo": "sin_suscripcion",
                                 "error": "Este usuario no tiene ningún celular suscrito. Toque «Activar»."})
             resumen = push_sender.enviar_push(

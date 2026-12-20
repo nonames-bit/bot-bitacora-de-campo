@@ -120,6 +120,9 @@
     // Correo de facturas: se llena al abrir (ver 49-correo-facturas.js).
     h += marcaPestana("correo") + "<div id='correo-facturas-panel' class='card'><p style='color:var(--texto-suave);'>Cargando correo…</p></div>";
 
+    // Avisos de la app Android (Firebase): se llena al abrir (ver 49-avisos-app.js).
+    h += marcaPestana("avisos") + "<div id='avisos-app-panel' class='card'><p style='color:var(--texto-suave);'>Cargando avisos…</p></div>";
+
     // 5. Visor de Logs con selector de canal (Todos, Telegram, PWA)
     h += marcaPestana("logs") + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:20px;'>"
       + "<h4>" + icon("clipboard", 16) + "Visor de Logs en Vivo</h4>"
@@ -135,6 +138,7 @@
       { k: "estado", t: "Estado", icono: "grid" },
       { k: "copias", t: "Copias", icono: "archive" },
       { k: "correo", t: "Correo", icono: "receipt" },
+      { k: "avisos", t: "Avisos", icono: "bell" },
       { k: "actividad", t: "Actividad", icono: "clipboard" },
       { k: "usuarios", t: "Sesiones", icono: "users" },
       { k: "logs", t: "Logs", icono: "notes" }
@@ -189,6 +193,7 @@
     cargarLogs(_canalLogsActual);
     cargarRespaldos();
     cargarCorreoFacturas();
+    cargarAvisosApp();
 
     var btnRef = document.getElementById("btn-refrescar-logs");
     if (btnRef) btnRef.addEventListener("click", function () { cargarLogs(_canalLogsActual); });
