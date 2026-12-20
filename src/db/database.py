@@ -128,42 +128,56 @@ def _metros_entre(a: dict, b: dict) -> float:
     return math.hypot(dlat, dlon)
 
 
-def secuencia_potreros_estable(pts: list[dict], salto_real_m: float = 25.0) -> list[dict[str, Any]]:
-    """Potreros visitados en orden, sin el ir y venir del GPS en los linderos.
+def potreros_estables_por_punto(pts: list[dict], salto_real_m: float = 25.0) -> list[int]:
+    """Para cada punto, el índice del punto que "manda" su potrero.
 
     Parado junto a una cerca, el GPS se mueve 3-5 m y los puntos caen a uno y
     otro lado (caso real 19-dic: 10 puntos seguidos en CASA ABAJO sin moverse
     del CORRAL). Un tramo en otro potrero solo cuenta como cambio si en ese
     tramo la persona llegó a alejarse al menos `salto_real_m` del último punto
-    del potrero donde estaba. Si no, se sigue contando en el potrero anterior.
+    del potrero donde estaba. Si no, esos puntos se cuentan en el potrero
+    anterior: se devuelve el índice de un punto de ese potrero.
     """
-    # Tramos de puntos seguidos en el mismo potrero.
-    tramos: list[tuple[str, list[dict]]] = []
-    for pt in pts:
+    # Tramos de puntos seguidos en el mismo potrero: (nombre, [índices]).
+    tramos: list[tuple[str, list[int]]] = []
+    for k, pt in enumerate(pts):
         nom = pt.get("potrero_nombre") or "Área Externa"
         if tramos and tramos[-1][0] == nom:
-            tramos[-1][1].append(pt)
+            tramos[-1][1].append(k)
         else:
-            tramos.append((nom, [pt]))
+            tramos.append((nom, [k]))
 
-    secuencia: list[dict[str, Any]] = []
+    dueno = [0] * len(pts)
     actual = None
-    ref = None  # último punto en el potrero actual
-    for nom, tramo in tramos:
-        if actual is None or nom == actual:
-            if actual is None:
-                secuencia.append({"potrero": nom, "hora": tramo[0].get("hora")})
-                actual = nom
-            ref = tramo[-1]
-            continue
-        try:
-            lejos = max(_metros_entre(ref, p) for p in tramo) >= salto_real_m
-        except (KeyError, TypeError, ValueError):
-            lejos = True  # sin coordenadas no se puede filtrar
-        if lejos:
-            secuencia.append({"potrero": nom, "hora": tramo[0].get("hora")})
+    ancla = 0  # primer punto del potrero confirmado actual
+    ref = 0  # último punto en el potrero confirmado actual
+    for nom, idxs in tramos:
+        if actual is not None and nom != actual:
+            try:
+                lejos = max(_metros_entre(pts[ref], pts[k]) for k in idxs) >= salto_real_m
+            except (KeyError, TypeError, ValueError):
+                lejos = True  # sin coordenadas no se puede filtrar
+            if not lejos:
+                for k in idxs:
+                    dueno[k] = ancla
+                continue
+        if nom != actual:
             actual = nom
-            ref = tramo[-1]
+            ancla = idxs[0]
+        for k in idxs:
+            dueno[k] = ancla
+        ref = idxs[-1]
+    return dueno
+
+
+def secuencia_potreros_estable(pts: list[dict], salto_real_m: float = 25.0) -> list[dict[str, Any]]:
+    """Potreros visitados en orden, sin el ir y venir del GPS en los linderos."""
+    secuencia: list[dict[str, Any]] = []
+    ultimo = None
+    for k in potreros_estables_por_punto(pts, salto_real_m):
+        if k != ultimo:
+            secuencia.append({"potrero": pts[k].get("potrero_nombre") or "Área Externa", "hora": pts[k].get("hora")})
+            ultimo = k
     return secuencia
 
 

@@ -64,3 +64,60 @@ def test_potrero_sin_lectura_satelital_va_en_gris(db):
     props = {f["properties"]["nombre"]: f["properties"] for f in res["potreros_geojson"]["features"]}
     assert props["Sin Satelite"]["color_ndvi"] == COLOR_SIN_LECTURA
     assert props["Sin Satelite"]["categoria_ndvi"] == "SIN LECTURA"
+
+
+def _poner_lindero(db, pid, lat0, lon0, d=0.002):
+    wkt = f"POLYGON(({lon0} {lat0}, {lon0 + d} {lat0}, {lon0 + d} {lat0 + d}, {lon0} {lat0 + d}, {lon0} {lat0}))"
+    db.execute("UPDATE potreros SET geom_wkt_4326=?, centroide_lat=?, centroide_lon=? WHERE id=?",
+               (wkt, lat0 + d / 2, lon0 + d / 2, pid))
+
+
+def test_informe_del_dia_tiempo_por_potrero_y_potreros_sin_visita(db):
+    from src.engine.informe_rondas import informe_rondas_dia
+
+    hoy = date.today().isoformat()
+    loma = db.registrar_potrero(nombre="LA LOMA", area_has=5.0)
+    bajo = db.registrar_potrero(nombre="EL BAJO", area_has=5.0)
+    vacio = db.registrar_potrero(nombre="VACIO", area_has=5.0)
+    _poner_lindero(db, loma, 3.4050, -74.0950)
+    _poner_lindero(db, bajo, 3.4100, -74.0950)
+    _poner_lindero(db, vacio, 3.4150, -74.0950)
+    db.registrar_animal("V1", sexo="Hembra", estado="ACTIVO")
+    db.registrar_animal("V2", sexo="Hembra", estado="ACTIVO")
+    db.registrar_animal("V3", sexo="Hembra", estado="VENDIDO")
+    db.execute("UPDATE animales SET potrero_id=? WHERE tag='V1'", (loma,))
+    db.execute("UPDATE animales SET potrero_id=? WHERE tag='V2'", (bajo,))
+    db.execute("UPDATE animales SET potrero_id=? WHERE tag='V3'", (vacio,))
+
+    # Andrés: 06:00-06:30 en LA LOMA cada 3 min, luego 2 h sin datos.
+    for k in range(11):
+        db.registrar_telemetria_gps(user_id=7, usuario_nombre="Andres", rol="TRABAJADOR",
+                                    lat=3.4060, lon=-74.0940, fecha=hoy, hora=f"06:{k * 3:02d}:00")
+    db.registrar_telemetria_gps(user_id=7, usuario_nombre="Andres", rol="TRABAJADOR",
+                                lat=3.4061, lon=-74.0940, fecha=hoy, hora="08:30:00")
+
+    inf = informe_rondas_dia(db, hoy)
+    assert inf["potreros_con_ganado"] == 2  # VACIO solo tiene un vendido
+    assert [p["nombre"] for p in inf["potreros_con_ganado_sin_visita"]] == ["EL BAJO"]
+    andres = inf["personas"][0]
+    assert andres["nombre"] == "Andres"
+    assert andres["potreros_con_ganado_visitados"] == 1
+    loma_reg = [lg for lg in andres["lugares"] if lg["potrero"] == "LA LOMA"][0]
+    assert loma_reg["minutos"] == 30
+    assert andres["huecos"] == [{"desde": "06:30", "hasta": "08:30", "minutos": 120}]
+
+
+def test_informe_cuenta_la_ronda_guardada_como_visita(db):
+    from src.engine.informe_rondas import informe_rondas_dia
+
+    hoy = date.today().isoformat()
+    bajo = db.registrar_potrero(nombre="EL BAJO", area_has=5.0)
+    _poner_lindero(db, bajo, 3.4100, -74.0950)
+    db.registrar_animal("V2", sexo="Hembra", estado="ACTIVO")
+    db.execute("UPDATE animales SET potrero_id=? WHERE tag='V2'", (bajo,))
+    db.execute(
+        "INSERT INTO rondas_campo (user_id, usuario_nombre, fecha, hora, lat, lon, potrero_id, potrero_nombre) "
+        "VALUES (7, 'Andres', ?, '07:00:00', 3.411, -74.094, ?, 'EL BAJO')", (hoy, bajo))
+    inf = informe_rondas_dia(db, hoy)
+    assert inf["potreros_con_ganado_sin_visita"] == []
+    assert len(inf["personas"][0]["rondas"]) == 1

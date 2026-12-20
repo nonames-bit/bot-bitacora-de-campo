@@ -10443,6 +10443,12 @@
 
   /* ---------- GPS Potrero & Rondas de Campo ---------- */
   var _gpsUltimaPos = null;
+  // Fecha del celular (hora de Colombia). toISOString() da la fecha UTC: de
+  // 7 p. m. a medianoche ya es "mañana" y la auditoría salía vacía.
+  function fechaLocalHoy(dt) {
+    dt = dt || new Date();
+    return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+  }
   /* ---------- Telemetría Silenciosa GPS en Segundo Plano ---------- */
   function enviarTelemetriaSilenciosa(evento) {
     if (!navigator.geolocation) return;
@@ -10453,7 +10459,7 @@
         var acc = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
         var ahora = new Date();
         var horaStr = ahora.toTimeString().split(" ")[0];
-        var fechaStr = ahora.toISOString().slice(0, 10);
+        var fechaStr = fechaLocalHoy(ahora);
         var payload = {
           lat: lat,
           lon: lon,
@@ -10520,6 +10526,109 @@
       + it("#ef6c00", "Estrés / Poca biomasa")
       + it("#c62828", "Crítico / Suelo desnudo")
       + it("#9e9e9e", "Sin lectura");
+  }
+
+  // Informe del día para supervisar rondas: por persona, potreros donde
+  // estuvo y cuánto tiempo, rondas/conteos guardados, horas sin datos, y
+  // potreros con ganado que nadie visitó.
+  function horaCorta(hh) { return hh ? String(hh).slice(0, 5) : "—"; }
+  function minTexto(m) {
+    m = Number(m || 0);
+    if (m < 1) return "de paso";
+    if (m < 60) return m + " min";
+    return Math.floor(m / 60) + " h " + (m % 60 ? (m % 60) + " min" : "");
+  }
+  function renderInformeRondas(inf) {
+    if (!inf) return "";
+    var h = "<div class='card' style='padding:12px; margin:0 0 14px; border-left:5px solid var(--verde-marca);'>"
+      + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;'>"
+      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("users", 16) + "Informe del día · " + esc(fechaCorta(inf.fecha)) + "</h4>"
+      + "<button type='button' id='btn-informe-csv' class='tema-btn' style='font-size:12px; padding:4px 10px;'>" + icon("download", 13) + "Descargar</button>"
+      + "</div>";
+
+    var sinVisita = inf.potreros_con_ganado_sin_visita || [];
+    if (inf.potreros_con_ganado) {
+      if (sinVisita.length) {
+        h += "<div style='margin:10px 0; padding:10px; border-radius:8px; background:rgba(198,40,40,0.08); border:1px solid rgba(198,40,40,0.35);'>"
+          + "<b style='color:#c62828;'>" + icon("alertTriangle", 14) + sinVisita.length + " de " + inf.potreros_con_ganado + " potreros con ganado sin visitar</b>"
+          + "<div style='font-size:13px; margin-top:4px; line-height:1.6;'>"
+          + sinVisita.map(function (p) { return esc(p.nombre) + " <span style='color:var(--texto-suave);'>(" + p.animales + ")</span>"; }).join(" · ")
+          + "</div></div>";
+      } else {
+        h += "<div style='margin:10px 0; padding:10px; border-radius:8px; background:rgba(46,125,50,0.10); border:1px solid rgba(46,125,50,0.35);'>"
+          + "<b style='color:#2e7d32;'>" + icon("check", 14) + "Los " + inf.potreros_con_ganado + " potreros con ganado tuvieron visita</b></div>";
+      }
+    }
+
+    var personas = inf.personas || [];
+    if (!personas.length) {
+      h += "<p style='font-size:13px; color:var(--texto-suave); margin:8px 0;'>Nadie mandó ubicación ese día.</p>";
+    }
+    personas.forEach(function (p) {
+      var lugares = (p.lugares || []).filter(function (l) { return l.es_potrero; });
+      var otros = (p.lugares || []).filter(function (l) { return !l.es_potrero; });
+      h += "<div style='border:1px solid var(--borde); border-radius:8px; padding:10px; margin-top:10px;'>"
+        + "<div style='display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; align-items:center;'>"
+        + "<b style='font-size:15px;'>" + esc(p.nombre) + "</b>"
+        + "<span style='font-size:12.5px; color:var(--texto-suave);'>" + icon("clock", 12) + horaCorta(p.hora_inicio) + " a " + horaCorta(p.hora_fin) + "</span>"
+        + "</div>"
+        + "<div style='font-size:13px; margin:4px 0 6px;'>"
+        + "<b>" + (p.potreros_con_ganado_visitados || 0) + "</b> de " + (inf.potreros_con_ganado || 0) + " potreros con ganado"
+        + " · " + (p.rondas || []).length + " rondas guardadas"
+        + ((p.conteos || []).length ? " · " + p.conteos.length + " conteos" : "")
+        + "</div>";
+      if (lugares.length) {
+        h += "<div style='display:flex; flex-wrap:wrap; gap:6px;'>";
+        lugares.forEach(function (l) {
+          h += "<span class='chip-ruta' style='font-size:12.5px;'>" + icon("grass", 12) + esc(l.potrero) + " · <b>" + minTexto(l.minutos) + "</b> <small>(" + horaCorta(l.desde) + ")</small></span>";
+        });
+        h += "</div>";
+      } else {
+        h += "<div style='font-size:12.5px; color:var(--texto-suave);'>No estuvo dentro de ningún potrero.</div>";
+      }
+      if (otros.length) {
+        h += "<div style='font-size:12px; color:var(--texto-suave); margin-top:6px;'>Fuera de potreros: "
+          + otros.map(function (l) { return esc(l.potrero) + " " + minTexto(l.minutos); }).join(" · ") + "</div>";
+      }
+      if (p.minutos_sin_datos) {
+        h += "<div style='font-size:12px; color:#8a6d00; margin-top:6px;'>" + icon("alertTriangle", 12) + "Sin datos " + minTexto(p.minutos_sin_datos) + ": "
+          + (p.huecos || []).map(function (x) { return x.desde + "–" + x.hasta; }).join(", ") + "</div>";
+      }
+      h += "</div>";
+    });
+    h += "<p style='font-size:11.5px; color:var(--texto-suave); margin:10px 0 0;'>El celular solo manda ubicación con la app abierta. "
+      + "\"Sin datos\" no quiere decir que no trabajó: puede tener la app cerrada o el celular bloqueado.</p>";
+    h += "</div>";
+    return h;
+  }
+
+  function descargarInformeRondas(inf) {
+    if (!inf) return;
+    var lineas = [["Fecha", "Persona", "Potrero o lugar", "Es potrero", "Desde", "Hasta", "Minutos"]];
+    (inf.personas || []).forEach(function (p) {
+      (p.lugares || []).forEach(function (l) {
+        lineas.push([inf.fecha, p.nombre, l.potrero, l.es_potrero ? "Sí" : "No", horaCorta(l.desde), horaCorta(l.hasta), l.minutos]);
+      });
+      (p.rondas || []).forEach(function (r) {
+        lineas.push([inf.fecha, p.nombre, r.potrero_nombre || "", "Ronda guardada", horaCorta(r.hora), "", ""]);
+      });
+      (p.huecos || []).forEach(function (x) {
+        lineas.push([inf.fecha, p.nombre, "Sin datos", "", x.desde, x.hasta, x.minutos]);
+      });
+    });
+    (inf.potreros_con_ganado_sin_visita || []).forEach(function (pt) {
+      lineas.push([inf.fecha, "NADIE", pt.nombre + " (" + pt.animales + " animales)", "Sin visitar", "", "", ""]);
+    });
+    var csv = "\uFEFF" + lineas.map(function (row) {
+      return row.map(function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\r\n");
+    var url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "informe_rondas_" + inf.fecha + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
   }
 
   /* ---------- Vista Mapa Satelital Interactivo & Operarios ---------- */
@@ -10623,7 +10732,7 @@
     // Sección de Auditoría de Rutas, Desplazamientos y Rondas GPS (Unificada)
     var rutas = (d && d.rutas) || [];
     var rondas = (d && d.rondas) || [];
-    var fFecha = (d && d.fecha_filtro) || _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+    var fFecha = (d && d.fecha_filtro) || _fechaFiltroRutas || fechaLocalHoy();
 
     h += "<div class='card' style='padding:14px; margin-top:14px;'>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;'>"
@@ -10637,6 +10746,8 @@
       + (rutas.length ? "<button type='button' id='btn-exportar-rutas-csv' class='tema-btn' style='font-size:12px; padding:4px 10px;'>" + icon("download", 13) + "Exportar CSV</button>" : "")
       + "</div>"
       + "</div>";
+
+    h += renderInformeRondas(d && d.informe);
 
     if (!rutas.length) {
       h += vacio("No hay desplazamientos registrados para la fecha " + fechaCorta(fFecha) + ". Los puntos GPS se capturan en segundo plano al interactuar con la app en campo.");
@@ -11182,10 +11293,13 @@
     }
 
     // Exportación CSV de Rutas
+    var btnInfCsv = document.getElementById("btn-informe-csv");
+    if (btnInfCsv) btnInfCsv.addEventListener("click", function () { descargarInformeRondas(d.informe); });
+
     var btnCsvRutas = document.getElementById("btn-exportar-rutas-csv");
     if (btnCsvRutas) {
       btnCsvRutas.addEventListener("click", function () {
-        var fFechaSel = _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+        var fFechaSel = _fechaFiltroRutas || fechaLocalHoy();
         var lineas = [["Usuario", "Rol", "Fecha", "Hora", "Potrero", "Latitud", "Longitud", "Precision_m", "Evento_Origen"]];
         (d.rutas || []).forEach(function (r) {
           (r.puntos || []).forEach(function (p) {
@@ -11223,7 +11337,7 @@
     var btnCsvRondas = document.getElementById("btn-exportar-rondas-csv");
     if (btnCsvRondas) {
       btnCsvRondas.addEventListener("click", function () {
-        var fFechaSel = _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+        var fFechaSel = _fechaFiltroRutas || fechaLocalHoy();
         exportarTablaCSV("rondas_campo_" + fFechaSel, "#tabla-rondas");
       });
     }
@@ -11235,7 +11349,7 @@
   var _gpsUltimaPos = null;
 
   function renderGps(d, fFecha) {
-    fFecha = fFecha || _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+    fFecha = fFecha || _fechaFiltroRutas || fechaLocalHoy();
     var rutas = (d && d.rutas) || [];
     var rondas = (d && d.rondas) || [];
 
@@ -11336,7 +11450,7 @@
   }
 
   function bindGps(d, fFecha) {
-    fFecha = fFecha || _fechaFiltroRutas || new Date().toISOString().slice(0, 10);
+    fFecha = fFecha || _fechaFiltroRutas || fechaLocalHoy();
 
     var btnRefrescar = document.getElementById("btn-refrescar-rutas");
     var inpFecha = document.getElementById("filtro-fecha-rutas");
@@ -17448,7 +17562,7 @@
         return;
       }
       if (animar) skeleton(vista, "mapa");
-      var fFecha = _fechaFiltroRutas || (q("#filtro-fecha-rutas") && q("#filtro-fecha-rutas").value) || new Date().toISOString().slice(0, 10);
+      var fFecha = _fechaFiltroRutas || (q("#filtro-fecha-rutas") && q("#filtro-fecha-rutas").value) || fechaLocalHoy();
       fetchJSON("/api/mapa/datos?fecha=" + encodeURIComponent(fFecha), function (d) {
         if (!vista) return;
         montarVista(vista, renderMapa(d), animar);
