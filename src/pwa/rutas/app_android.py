@@ -28,6 +28,7 @@ from datetime import datetime
 
 from flask import jsonify, request, send_file, session
 
+from ...server import fcm_sender as _fcm
 from .. import app as _base
 from ..app import _db, _rol_de
 
@@ -226,3 +227,118 @@ def registrar(app, ctx, h):
         return jsonify({"ok": True, "disponible": True, "fecha": fecha,
                         "tamano_mb": round(os.path.getsize(ruta) / 1048576, 1),
                         "version_code": version_code, "version": version})
+
+    # ------------------------------------------------------------------
+    # Avisos nativos (Firebase). La app pide los datos públicos de Firebase,
+    # se registra con Google y manda aquí su código de avisos; el servidor
+    # lo guarda en push_suscripciones como "fcm:<código>" para ese usuario.
+    # Ver src/server/fcm_sender.py.
+    def _dispositivo_bearer(db):
+        auth = request.headers.get("Authorization") or ""
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token:
+            return None
+        _tabla(db)
+        fila = db.query_one(
+            "SELECT id, user_id FROM dispositivos_gps WHERE token_hash = ? AND activo = 1", (_hash(token),))
+        if not fila or not _rol_de(fila["user_id"], users_file):
+            return None
+        return fila
+
+    def _no_autorizado():
+        return jsonify({"ok": False, "error": "Código no válido. Vuelva a entrar con su PIN."}), 401
+
+    @app.get("/api/app/firebase")
+    def app_firebase_config():
+        db = _db(db_path)
+        try:
+            if not _dispositivo_bearer(db):
+                return _no_autorizado()
+        finally:
+            db.close()
+        cli = _fcm.config_cliente() if _fcm.configurado() else None
+        if not cli:
+            return jsonify({"ok": True, "configurado": False})
+        return jsonify({"ok": True, "configurado": True, **cli})
+
+    @app.post("/api/app/aviso-token")
+    def app_aviso_token():
+        datos = request.get_json(silent=True) or {}
+        codigo = str(datos.get("codigo") or "").strip()
+        if not codigo or len(codigo) > 4096:
+            return jsonify({"ok": False, "error": "Falta el código de avisos."}), 400
+        db = _db(db_path)
+        try:
+            fila = _dispositivo_bearer(db)
+            if not fila:
+                return _no_autorizado()
+            anterior = str(datos.get("anterior") or "").strip()
+            if anterior and anterior != codigo:
+                db.eliminar_push_suscripcion(_fcm.PREFIJO + anterior)
+            db.guardar_push_suscripcion(_fcm.PREFIJO + codigo, user_id=str(fila["user_id"]))
+        finally:
+            db.close()
+        return jsonify({"ok": True})
+
+    @app.post("/api/app/aviso-token/borrar")
+    def app_aviso_token_borrar():
+        """Al cerrar sesión en la app: ese celular deja de recibir avisos."""
+        datos = request.get_json(silent=True) or {}
+        codigo = str(datos.get("codigo") or "").strip()
+        db = _db(db_path)
+        try:
+            if not _dispositivo_bearer(db):
+                return _no_autorizado()
+            if codigo:
+                db.eliminar_push_suscripcion(_fcm.PREFIJO + codigo)
+        finally:
+            db.close()
+        return jsonify({"ok": True})
+
+    # ---------- Sistema → Avisos (solo OWNER): subir archivos de Firebase ----------
+    def _solo_owner():
+        return jsonify({"ok": False, "error": "Solo el propietario configura los avisos de la app."}), 403
+
+    def _estado_avisos():
+        db = _db(db_path)
+        try:
+            celulares = sum(1 for s in db.listar_push_suscripciones()
+                            if str(s.get("endpoint") or "").startswith(_fcm.PREFIJO))
+        finally:
+            db.close()
+        return {"ok": True, **_fcm.estado(), "celulares": celulares, "paquete": _fcm.PAQUETE_APP}
+
+    @app.get("/api/avisos-app")
+    def avisos_app_estado():
+        if h._rol_actual() != "OWNER":
+            return _solo_owner()
+        return jsonify(_estado_avisos())
+
+    @app.post("/api/avisos-app/archivo")
+    def avisos_app_archivo():
+        if h._rol_actual() != "OWNER":
+            return _solo_owner()
+        f = request.files.get("archivo")
+        if f is None:
+            return jsonify({"ok": False, "error": "Escoja el archivo .json."}), 400
+        crudo = f.read(200_000 + 1)
+        if len(crudo) > 200_000:
+            return jsonify({"ok": False, "error": "El archivo es demasiado grande para ser de Firebase."}), 400
+        try:
+            tipo, datos = _fcm.leer_archivo(crudo.decode("utf-8-sig", errors="replace"))
+        except _fcm.ArchivoInvalido as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        if tipo == "cuenta":
+            error = _fcm.probar_cuenta(datos)
+            if error:
+                return jsonify({"ok": False, "error": error}), 422
+        _fcm.guardar_parte(tipo, datos)
+        logger.warning("%s subió el archivo de Firebase (%s)", session.get("nombre") or "El propietario", tipo)
+        return jsonify({**_estado_avisos(), "subido": tipo})
+
+    @app.delete("/api/avisos-app")
+    def avisos_app_borrar():
+        if h._rol_actual() != "OWNER":
+            return _solo_owner()
+        _fcm.borrar_ajustes()
+        return jsonify(_estado_avisos())

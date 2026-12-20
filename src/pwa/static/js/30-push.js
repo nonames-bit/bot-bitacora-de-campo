@@ -69,6 +69,12 @@
   }
 
   function iniciarWebPush(mostrarFeedback) {
+    if (window.BitacoraAndroid) {
+      // App Android: la app pide el permiso y se registra con Firebase.
+      try { if (window.BitacoraAndroid.activarAvisos) window.BitacoraAndroid.activarAvisos(); } catch (e) { /* app vieja */ }
+      if (mostrarFeedback) mostrarToast("Registrando la app para avisos…", "verde");
+      return new Promise(function (res) { setTimeout(function () { res("granted"); }, 3000); });
+    }
     if (!("Notification" in window)) {
       if (mostrarFeedback) alert("Este navegador no soporta notificaciones Web Push.");
       return Promise.reject("no_support");
@@ -119,6 +125,20 @@
   // una suscripción push + si el servidor puede enviar (llaves VAPID).
   // ok = llegan con la app cerrada.
   function estadoAvisos() {
+    // Dentro de la app Android los avisos son nativos (Firebase): la app se
+    // registra sola; aquí solo se mira si el servidor la tiene anotada.
+    if (window.BitacoraAndroid) {
+      var estApp = { app: true, soporta: true, permiso: "granted", suscrito: false, servidor_listo: false, ok: false };
+      return fetch("/api/push/estado").then(function (r) { return r.json(); }).then(function (d) {
+        estApp.servidor_listo = !!(d && d.app_listo);
+        estApp.suscrito = !!(d && d.app_celulares);
+        try {
+          if (window.BitacoraAndroid.avisosPermitidos && !window.BitacoraAndroid.avisosPermitidos()) estApp.permiso = "denied";
+        } catch (e) { /* app vieja sin esa función */ }
+        estApp.ok = estApp.servidor_listo && estApp.suscrito && estApp.permiso === "granted";
+        return estApp;
+      }).catch(function () { return estApp; });
+    }
     var est = { soporta: "Notification" in window && "serviceWorker" in navigator && "PushManager" in window,
                 permiso: ("Notification" in window) ? Notification.permission : "no", suscrito: false,
                 servidor_listo: false, ok: false };
@@ -136,6 +156,14 @@
   }
 
   function textoEstadoAvisos(est) {
+    if (est.app) {
+      var esDueno = window.__usuarioActual && window.__usuarioActual.rol === "OWNER";
+      if (est.permiso === "denied") return "<span style='color:var(--rojo-alerta); font-weight:600;'>" + icon("ban", 14) + "Avisos apagados para esta app.</span> En Ajustes del celular → Apps → Bitácora → Notificaciones, actívelas.";
+      if (!est.servidor_listo) return "<span style='color:var(--ambar-alerta); font-weight:600;'>" + icon("alertTriangle", 14) + "Los avisos de la app aún no están activos.</span> "
+        + (esDueno ? "Falta subir los archivos de Firebase en Más → Sistema → Avisos." : "El propietario los está configurando.");
+      if (!est.suscrito) return "<span style='color:var(--ambar-alerta); font-weight:600;'>" + icon("alertTriangle", 14) + "Esta app aún no está registrada.</span> Toque «Activar» o cierre y abra la app.";
+      return "<span style='color:var(--verde-marca); font-weight:600;'>" + icon("checkCircle", 14) + "Activos en esta app.</span> Llegan con la app cerrada: chat, tareas, Por revisar, resumen de las 6:30 a. m. y avisos urgentes.";
+    }
     if (!est.soporta) return "<span style='color:var(--texto-suave);'>" + icon("xCircle", 14) + "Este navegador no permite avisos. En Android use Chrome con la app instalada.</span>";
     if (est.permiso === "denied") return "<span style='color:var(--rojo-alerta); font-weight:600;'>" + icon("ban", 14) + "Bloqueados en este celular.</span> Toque el candado junto a la dirección → Permisos → Notificaciones → Permitir.";
     if (!est.servidor_listo) {
@@ -157,6 +185,8 @@
     if (Date.now() < oculto) return;
     estadoAvisos().then(function (est) {
       if (est.ok || !est.soporta || document.getElementById("banner-avisos")) return;
+      // En la app, si falta Firebase en el servidor solo el dueño puede hacer algo.
+      if (est.app && !est.servidor_listo && !(window.__usuarioActual && window.__usuarioActual.rol === "OWNER")) return;
       var vistaEl = document.getElementById("vista");
       if (!vistaEl || actual !== "tablero") return;
       var div = document.createElement("div");
@@ -673,7 +703,9 @@
 
     if (btnProbar) {
       btnProbar.addEventListener("click", function () {
-        if (!("Notification" in window) || Notification.permission !== "granted") {
+        if (window.BitacoraAndroid) {
+          lanzarPruebaPush();
+        } else if (!("Notification" in window) || Notification.permission !== "granted") {
           iniciarWebPush(true).then(function (perm) {
             if (perm === "granted") lanzarPruebaPush();
           });

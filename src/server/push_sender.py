@@ -16,6 +16,8 @@ import logging
 import os
 from typing import Any, Optional
 
+from . import fcm_sender
+
 logger = logging.getLogger("bitacora.push_sender")
 
 try:
@@ -67,8 +69,10 @@ def enviar_push(
     """
     resumen = {"enviados": 0, "fallidos": 0, "vencidas_limpiadas": 0}
 
-    if not vapid_configurado():
-        logger.debug("enviar_push: pywebpush no instalado o VAPID sin configurar; se omite el envío.")
+    hay_vapid = vapid_configurado()
+    hay_fcm = fcm_sender.configurado()
+    if not hay_vapid and not hay_fcm:
+        logger.debug("enviar_push: sin VAPID ni Firebase configurados; se omite el envío.")
         return resumen
 
     priv = os.getenv("VAPID_PRIVATE_KEY", "")
@@ -84,6 +88,25 @@ def enviar_push(
 
     for fila in suscripciones:
         endpoint = fila.get("endpoint") or ""
+        if endpoint.startswith(fcm_sender.PREFIJO):
+            # Celular con la app Android: aviso nativo por Firebase.
+            if not hay_fcm:
+                continue
+            res = fcm_sender.enviar(endpoint[len(fcm_sender.PREFIJO):], titulo, cuerpo, url=url, tag=tag,
+                                    urgente=urgente)
+            if res == "ok":
+                resumen["enviados"] += 1
+            elif res == "vencido":
+                try:
+                    db.eliminar_push_suscripcion(endpoint)
+                    resumen["vencidas_limpiadas"] += 1
+                except Exception:
+                    logger.exception("enviar_push: no se pudo limpiar código de Firebase vencido")
+            else:
+                resumen["fallidos"] += 1
+            continue
+        if not hay_vapid:
+            continue
         p256dh = fila.get("p256dh")
         auth = fila.get("auth")
         if not endpoint.startswith("http") or not p256dh or not auth:

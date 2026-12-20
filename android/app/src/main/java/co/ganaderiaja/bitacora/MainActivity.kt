@@ -89,8 +89,26 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
         }
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(BuildConfig.URL_BITACORA + "/")
+        val desdeAviso = urlDeAviso(intent)
+        if (desdeAviso != null) web.loadUrl(desdeAviso)
+        else if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else web.loadUrl(BuildConfig.URL_BITACORA + "/")
         pedirPermisosBasicos()
+    }
+
+    // Tocar un aviso con la app ya abierta: ir a la pantalla del aviso.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        urlDeAviso(intent)?.let { web.loadUrl(it) }
+    }
+
+    private fun urlDeAviso(i: Intent?): String? {
+        val ruta = i?.getStringExtra(Avisos.EXTRA_URL) ?: return null
+        i.removeExtra(Avisos.EXTRA_URL)
+        // Solo rutas de la bitácora ("/?chat=3"), nunca otra dirección.
+        if (!ruta.startsWith("/") || ruta.startsWith("//")) return null
+        return BuildConfig.URL_BITACORA + ruta
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -101,6 +119,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         GpsService.iniciar(this)
+        Avisos.registrar(this)
     }
 
     @Deprecated("Se usa onBackPressed por compatibilidad con Android 7")
@@ -228,16 +247,41 @@ class MainActivity : Activity() {
             if (token.isBlank()) return
             Ajustes.guardar(this@MainActivity, token, usuario, nombre)
             runOnUiThread { GpsService.iniciar(this@MainActivity) }
+            Avisos.registrar(this@MainActivity, forzar = true)
         }
 
         @JavascriptInterface
         fun borrarToken() {
+            Avisos.olvidar(this@MainActivity)
             Ajustes.borrar(this@MainActivity)
             runOnUiThread { GpsService.detener(this@MainActivity) }
         }
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        /** ¿Android deja mostrar avisos de esta app? */
+        @JavascriptInterface
+        fun avisosPermitidos(): Boolean = Avisos.permitidos(this@MainActivity)
+
+        /** Botón «Activar» de la bitácora: pide permiso si falta y se registra. */
+        @JavascriptInterface
+        fun activarAvisos() {
+            runOnUiThread {
+                if (!Avisos.permitidos(this@MainActivity)) {
+                    if (Build.VERSION.SDK_INT >= 33 && !tiene(Manifest.permission.POST_NOTIFICATIONS)
+                        && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), pedirPermisos)
+                    } else if (Build.VERSION.SDK_INT >= 26) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                        } catch (_: Exception) {}
+                    }
+                }
+                Avisos.registrar(this@MainActivity, forzar = true)
+            }
+        }
 
         /** Hay código de una persona en este celular y el celular tiene bloqueo. */
         @JavascriptInterface

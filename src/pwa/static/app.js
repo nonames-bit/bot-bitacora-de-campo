@@ -6079,6 +6079,12 @@
   }
 
   function iniciarWebPush(mostrarFeedback) {
+    if (window.BitacoraAndroid) {
+      // App Android: la app pide el permiso y se registra con Firebase.
+      try { if (window.BitacoraAndroid.activarAvisos) window.BitacoraAndroid.activarAvisos(); } catch (e) { /* app vieja */ }
+      if (mostrarFeedback) mostrarToast("Registrando la app para avisos…", "verde");
+      return new Promise(function (res) { setTimeout(function () { res("granted"); }, 3000); });
+    }
     if (!("Notification" in window)) {
       if (mostrarFeedback) alert("Este navegador no soporta notificaciones Web Push.");
       return Promise.reject("no_support");
@@ -6129,6 +6135,20 @@
   // una suscripción push + si el servidor puede enviar (llaves VAPID).
   // ok = llegan con la app cerrada.
   function estadoAvisos() {
+    // Dentro de la app Android los avisos son nativos (Firebase): la app se
+    // registra sola; aquí solo se mira si el servidor la tiene anotada.
+    if (window.BitacoraAndroid) {
+      var estApp = { app: true, soporta: true, permiso: "granted", suscrito: false, servidor_listo: false, ok: false };
+      return fetch("/api/push/estado").then(function (r) { return r.json(); }).then(function (d) {
+        estApp.servidor_listo = !!(d && d.app_listo);
+        estApp.suscrito = !!(d && d.app_celulares);
+        try {
+          if (window.BitacoraAndroid.avisosPermitidos && !window.BitacoraAndroid.avisosPermitidos()) estApp.permiso = "denied";
+        } catch (e) { /* app vieja sin esa función */ }
+        estApp.ok = estApp.servidor_listo && estApp.suscrito && estApp.permiso === "granted";
+        return estApp;
+      }).catch(function () { return estApp; });
+    }
     var est = { soporta: "Notification" in window && "serviceWorker" in navigator && "PushManager" in window,
                 permiso: ("Notification" in window) ? Notification.permission : "no", suscrito: false,
                 servidor_listo: false, ok: false };
@@ -6146,6 +6166,14 @@
   }
 
   function textoEstadoAvisos(est) {
+    if (est.app) {
+      var esDueno = window.__usuarioActual && window.__usuarioActual.rol === "OWNER";
+      if (est.permiso === "denied") return "<span style='color:var(--rojo-alerta); font-weight:600;'>" + icon("ban", 14) + "Avisos apagados para esta app.</span> En Ajustes del celular → Apps → Bitácora → Notificaciones, actívelas.";
+      if (!est.servidor_listo) return "<span style='color:var(--ambar-alerta); font-weight:600;'>" + icon("alertTriangle", 14) + "Los avisos de la app aún no están activos.</span> "
+        + (esDueno ? "Falta subir los archivos de Firebase en Más → Sistema → Avisos." : "El propietario los está configurando.");
+      if (!est.suscrito) return "<span style='color:var(--ambar-alerta); font-weight:600;'>" + icon("alertTriangle", 14) + "Esta app aún no está registrada.</span> Toque «Activar» o cierre y abra la app.";
+      return "<span style='color:var(--verde-marca); font-weight:600;'>" + icon("checkCircle", 14) + "Activos en esta app.</span> Llegan con la app cerrada: chat, tareas, Por revisar, resumen de las 6:30 a. m. y avisos urgentes.";
+    }
     if (!est.soporta) return "<span style='color:var(--texto-suave);'>" + icon("xCircle", 14) + "Este navegador no permite avisos. En Android use Chrome con la app instalada.</span>";
     if (est.permiso === "denied") return "<span style='color:var(--rojo-alerta); font-weight:600;'>" + icon("ban", 14) + "Bloqueados en este celular.</span> Toque el candado junto a la dirección → Permisos → Notificaciones → Permitir.";
     if (!est.servidor_listo) {
@@ -6167,6 +6195,8 @@
     if (Date.now() < oculto) return;
     estadoAvisos().then(function (est) {
       if (est.ok || !est.soporta || document.getElementById("banner-avisos")) return;
+      // En la app, si falta Firebase en el servidor solo el dueño puede hacer algo.
+      if (est.app && !est.servidor_listo && !(window.__usuarioActual && window.__usuarioActual.rol === "OWNER")) return;
       var vistaEl = document.getElementById("vista");
       if (!vistaEl || actual !== "tablero") return;
       var div = document.createElement("div");
@@ -6683,7 +6713,9 @@
 
     if (btnProbar) {
       btnProbar.addEventListener("click", function () {
-        if (!("Notification" in window) || Notification.permission !== "granted") {
+        if (window.BitacoraAndroid) {
+          lanzarPruebaPush();
+        } else if (!("Notification" in window) || Notification.permission !== "granted") {
           iniciarWebPush(true).then(function (perm) {
             if (perm === "granted") lanzarPruebaPush();
           });
@@ -11668,6 +11700,9 @@
     // Correo de facturas: se llena al abrir (ver 49-correo-facturas.js).
     h += marcaPestana("correo") + "<div id='correo-facturas-panel' class='card'><p style='color:var(--texto-suave);'>Cargando correo…</p></div>";
 
+    // Avisos de la app Android (Firebase): se llena al abrir (ver 49-avisos-app.js).
+    h += marcaPestana("avisos") + "<div id='avisos-app-panel' class='card'><p style='color:var(--texto-suave);'>Cargando avisos…</p></div>";
+
     // 5. Visor de Logs con selector de canal (Todos, Telegram, PWA)
     h += marcaPestana("logs") + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:20px;'>"
       + "<h4>" + icon("clipboard", 16) + "Visor de Logs en Vivo</h4>"
@@ -11683,6 +11718,7 @@
       { k: "estado", t: "Estado", icono: "grid" },
       { k: "copias", t: "Copias", icono: "archive" },
       { k: "correo", t: "Correo", icono: "receipt" },
+      { k: "avisos", t: "Avisos", icono: "bell" },
       { k: "actividad", t: "Actividad", icono: "clipboard" },
       { k: "usuarios", t: "Sesiones", icono: "users" },
       { k: "logs", t: "Logs", icono: "notes" }
@@ -11737,6 +11773,7 @@
     cargarLogs(_canalLogsActual);
     cargarRespaldos();
     cargarCorreoFacturas();
+    cargarAvisosApp();
 
     var btnRef = document.getElementById("btn-refrescar-logs");
     if (btnRef) btnRef.addEventListener("click", function () { cargarLogs(_canalLogsActual); });
@@ -12794,6 +12831,109 @@
       });
     });
   }
+  /* ---------- Avisos de la app Android: Sistema → Avisos, solo OWNER ----------
+     El dueño sube los dos archivos que da Firebase (google-services.json y
+     la clave de la cuenta de servicio). Con eso la app Android recibe los
+     avisos aunque esté cerrada. Rutas en src/pwa/rutas/app_android.py
+     (/api/avisos-app) y envío en src/server/fcm_sender.py. */
+
+  function htmlPasoAvisos(listo, texto) {
+    return "<p class='cf-estado " + (listo ? "cf-ok" : "") + "'>" + icon(listo ? "check" : "clock", 14)
+      + esc(texto) + (listo ? " · listo" : " · falta") + "</p>";
+  }
+
+  function htmlAvisosApp(d) {
+    var h = "<h4 style='margin:0 0 6px;'>" + icon("bell", 16) + "Avisos de la app Android</h4>"
+      + "<p class='aviso' style='margin:0 0 10px;'>Para que los avisos (chat, tareas, Por revisar, resumen de las 6:30) "
+      + "lleguen a la app Android aunque esté cerrada, suba aquí los dos archivos que le da Firebase. "
+      + "Puede subirlos en cualquier orden.</p>";
+    h += htmlPasoAvisos(d.cliente, "1. Archivo google-services.json");
+    h += htmlPasoAvisos(d.cuenta, "2. Clave de la cuenta de servicio (.json)");
+    if (d.proyectos_distintos) {
+      h += "<p class='cf-estado cf-error'>" + icon("alert", 14)
+        + "Los dos archivos son de proyectos distintos de Firebase. Suba los dos del mismo proyecto.</p>";
+    }
+    if (d.configurado) {
+      h += "<p class='cf-estado cf-ok'>" + icon("check", 14) + "<span>Activo (proyecto " + esc(d.proyecto) + "). "
+        + Number(d.celulares || 0) + (Number(d.celulares) === 1 ? " celular registrado." : " celulares registrados.")
+        + "</span></p>";
+    } else if (!d.cliente && !d.cuenta) {
+      h += "<p class='cf-estado'>" + icon("info", 14) + "<span>En Firebase, la app Android debe llamarse exactamente "
+        + "<b>" + esc(d.paquete) + "</b>.</span></p>";
+    }
+    h += "<div class='cf-form'>"
+      + "<label for='av-archivo'>Subir archivo de Firebase</label>"
+      + "<input id='av-archivo' type='file' accept='.json,application/json'>"
+      + "<small>Al escogerlo se sube solo. Se reconoce cuál de los dos es.</small>"
+      + "</div>"
+      + "<p id='av-resultado' class='cf-estado' hidden></p>";
+    if (d.configurado) {
+      h += "<div class='resp-acciones' style='margin-top:10px;'>"
+        + "<button type='button' id='av-probar'>" + icon("send", 14) + "Enviarme un aviso de prueba</button>"
+        + "<button type='button' class='btn-peligro' id='av-quitar'>" + icon("trash", 14) + "Quitar Firebase</button>"
+        + "</div>";
+    }
+    return h;
+  }
+
+  function cargarAvisosApp() {
+    var panel = document.getElementById("avisos-app-panel");
+    if (!panel) return;
+    fetch("/api/avisos-app").then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || "Sin acceso");
+      panel.innerHTML = htmlAvisosApp(d);
+      bindAvisosApp(panel);
+    }).catch(function (e) {
+      panel.innerHTML = "<p class='aviso'>No se pudo cargar los avisos de la app: " + esc(e.message) + "</p>";
+    });
+  }
+
+  function bindAvisosApp(panel) {
+    var inp = panel.querySelector("#av-archivo");
+    var out = panel.querySelector("#av-resultado");
+    if (inp) inp.addEventListener("change", function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return;
+      var fd = new FormData();
+      fd.append("archivo", f);
+      inp.disabled = true;
+      out.hidden = false;
+      out.className = "cf-estado";
+      out.innerHTML = icon("clock", 14) + "Subiendo y revisando el archivo…";
+      fetch("/api/avisos-app/archivo", { method: "POST", body: fd })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok) throw new Error(d.error || "No se pudo guardar el archivo.");
+          mostrarToast(d.configurado ? "Listo. Abra la app Android en cada celular para que se registre."
+            : (d.subido === "cuenta" ? "Clave guardada. Falta google-services.json." : "google-services.json guardado. Falta la clave."), "verde");
+          cargarAvisosApp();
+        }).catch(function (err) {
+          out.className = "cf-estado cf-error";
+          out.innerHTML = icon("alert", 14) + esc(err.message);
+          inp.disabled = false;
+          inp.value = "";
+        });
+    });
+    var bProbar = panel.querySelector("#av-probar");
+    if (bProbar) bProbar.addEventListener("click", function () {
+      bProbar.disabled = true;
+      fetch("/api/push/probar", { method: "POST" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok) mostrarToast("Enviado a " + d.enviados + " celular(es). Debe llegar en segundos.", "verde");
+        else mostrarToast((d && d.error) || "No se pudo enviar. Abra la app Android en su celular y pruebe otra vez.", "ambar");
+      }).catch(function () { mostrarToast("Sin conexión con el servidor.", "rojo"); })
+        .then(function () { bProbar.disabled = false; });
+    });
+    var bQuitar = panel.querySelector("#av-quitar");
+    if (bQuitar) bQuitar.addEventListener("click", function () {
+      if (!confirm("¿Quitar Firebase? La app Android deja de recibir avisos hasta que suba los archivos otra vez.")) return;
+      fetch("/api/avisos-app", { method: "DELETE" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) throw new Error(d.error || "No se pudo quitar.");
+        mostrarToast("Firebase quitado", "verde");
+        cargarAvisosApp();
+      }).catch(function (err) { mostrarToast(err.message, "rojo"); });
+    });
+  }
+
   /* ---------- Correo de facturas: Sistema → Correo, solo OWNER ----------
      El dueño pega el correo de la finca y la contraseña de aplicación de
      Gmail; el servidor los prueba antes de guardarlos y nunca devuelve la
