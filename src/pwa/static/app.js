@@ -18504,6 +18504,15 @@
       var lista = document.getElementById("menu-huella-lista");
       var sub = document.getElementById("menu-huella-sub");
       if (!btnHuella || !bloque || !lista) return;
+      // App Android: la huella la maneja la app (ver login.js).
+      if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible === "function") {
+        btnHuella.style.display = "flex";
+        bloque.style.display = "none";
+        var activa = false;
+        try { activa = window.BitacoraAndroid.huellaDisponible(); } catch (eH) {}
+        if (sub) sub.textContent = activa ? "Activa en este celular" : "Necesita bloqueo de pantalla";
+        return;
+      }
       if (!huellaSoportada()) {
         btnHuella.style.display = "none";
         bloque.style.display = "none";
@@ -18590,7 +18599,7 @@
       var topBtnInstalar = document.getElementById("btn-instalar-app");
       var menuBtnInstalar = document.getElementById("menu-btn-instalar");
       var gridAccesos = modal.querySelector(".menu-grid-accesos");
-      if (topBtnInstalar && topBtnInstalar.style.display !== "none") {
+      if (topBtnInstalar && topBtnInstalar.style.display !== "none" && !window.__hayApkAndroid && !window.BitacoraAndroid) {
         if (menuBtnInstalar) menuBtnInstalar.style.display = "flex";
         if (gridAccesos) gridAccesos.classList.add("has-instalar");
       } else {
@@ -18697,6 +18706,14 @@
     var menuBtnHuella = document.getElementById("menu-btn-huella");
     if (menuBtnHuella) {
       menuBtnHuella.addEventListener("click", function () {
+        if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible === "function") {
+          var ok = false;
+          try { ok = window.BitacoraAndroid.huellaDisponible(); } catch (eH2) {}
+          mostrarToast(ok
+            ? "Listo: al abrir la app, toque \"Ingresar con huella\". Si cierra sesión, entre una vez con su PIN y vuelve a quedar activa."
+            : "Ponga huella o bloqueo de pantalla en el celular (Ajustes → Seguridad) y vuelva a entrar con su PIN.", ok ? "verde" : "ambar");
+          return;
+        }
         registrarHuellaDispositivo();
       });
     }
@@ -18969,6 +18986,12 @@
     var estado = document.getElementById("menu-android-estado");
     var btn = document.getElementById("menu-btn-android");
     if (!estado || !btn) return;
+    // En iPhone no aplica: allá se usa "Instalar" (acceso directo).
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent || "")) {
+      var bloqueA = document.getElementById("menu-android-bloque");
+      if (bloqueA) bloqueA.style.display = "none";
+      return;
+    }
     if (window.BitacoraAndroid) {
       var v = "";
       try { v = window.BitacoraAndroid.version(); } catch (e) {}
@@ -18977,6 +19000,13 @@
     }
     fetch("/api/app-android").then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.disponible) {
+        // En Android se usa la app (APK): el "Instalar" del navegador
+        // confundía al salir junto. En iPhone y computador sigue igual.
+        if (/Android/i.test(navigator.userAgent || "")) {
+          window.__hayApkAndroid = true;
+          var topInst = document.getElementById("btn-instalar-app");
+          if (topInst) topInst.style.display = "none";
+        }
         estado.textContent = "Para que la ubicación se registre con el celular bloqueado. Versión del " + d.fecha + " · " + d.tamano_mb + " MB.";
         btn.style.display = "";
       } else {
@@ -19343,7 +19373,8 @@
 
     var esStandalone = window.matchMedia("(display-mode: standalone)").matches 
       || window.navigator.standalone 
-      || document.referrer.indexOf("android-app://") !== -1;
+      || document.referrer.indexOf("android-app://") !== -1
+      || !!window.BitacoraAndroid; // dentro de la app Android ya está instalada
     var esIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
     function cerrarModalGuia() {
@@ -19373,7 +19404,7 @@
     window.addEventListener("beforeinstallprompt", function (e) {
       e.preventDefault();
       deferredPrompt = e;
-      if (btnInstalar) {
+      if (btnInstalar && !window.__hayApkAndroid) {
         btnInstalar.style.display = "inline-flex";
       }
     });

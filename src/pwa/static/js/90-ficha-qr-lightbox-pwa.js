@@ -357,7 +357,8 @@
 
     var esStandalone = window.matchMedia("(display-mode: standalone)").matches 
       || window.navigator.standalone 
-      || document.referrer.indexOf("android-app://") !== -1;
+      || document.referrer.indexOf("android-app://") !== -1
+      || !!window.BitacoraAndroid; // dentro de la app Android ya está instalada
     var esIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
     function cerrarModalGuia() {
@@ -387,7 +388,7 @@
     window.addEventListener("beforeinstallprompt", function (e) {
       e.preventDefault();
       deferredPrompt = e;
-      if (btnInstalar) {
+      if (btnInstalar && !window.__hayApkAndroid) {
         btnInstalar.style.display = "inline-flex";
       }
     });

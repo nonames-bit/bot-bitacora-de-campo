@@ -153,6 +153,15 @@
       var lista = document.getElementById("menu-huella-lista");
       var sub = document.getElementById("menu-huella-sub");
       if (!btnHuella || !bloque || !lista) return;
+      // App Android: la huella la maneja la app (ver login.js).
+      if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible === "function") {
+        btnHuella.style.display = "flex";
+        bloque.style.display = "none";
+        var activa = false;
+        try { activa = window.BitacoraAndroid.huellaDisponible(); } catch (eH) {}
+        if (sub) sub.textContent = activa ? "Activa en este celular" : "Necesita bloqueo de pantalla";
+        return;
+      }
       if (!huellaSoportada()) {
         btnHuella.style.display = "none";
         bloque.style.display = "none";
@@ -239,7 +248,7 @@
       var topBtnInstalar = document.getElementById("btn-instalar-app");
       var menuBtnInstalar = document.getElementById("menu-btn-instalar");
       var gridAccesos = modal.querySelector(".menu-grid-accesos");
-      if (topBtnInstalar && topBtnInstalar.style.display !== "none") {
+      if (topBtnInstalar && topBtnInstalar.style.display !== "none" && !window.__hayApkAndroid && !window.BitacoraAndroid) {
         if (menuBtnInstalar) menuBtnInstalar.style.display = "flex";
         if (gridAccesos) gridAccesos.classList.add("has-instalar");
       } else {
@@ -346,6 +355,14 @@
     var menuBtnHuella = document.getElementById("menu-btn-huella");
     if (menuBtnHuella) {
       menuBtnHuella.addEventListener("click", function () {
+        if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible === "function") {
+          var ok = false;
+          try { ok = window.BitacoraAndroid.huellaDisponible(); } catch (eH2) {}
+          mostrarToast(ok
+            ? "Listo: al abrir la app, toque \"Ingresar con huella\". Si cierra sesión, entre una vez con su PIN y vuelve a quedar activa."
+            : "Ponga huella o bloqueo de pantalla en el celular (Ajustes → Seguridad) y vuelva a entrar con su PIN.", ok ? "verde" : "ambar");
+          return;
+        }
         registrarHuellaDispositivo();
       });
     }

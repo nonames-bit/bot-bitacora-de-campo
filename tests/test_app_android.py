@@ -78,3 +78,20 @@ def test_descarga_sin_apk_avisa(entorno):
     c.post("/login", data={"pin": "7777"})
     assert c.get("/api/app-android").get_json()["disponible"] is False
     assert c.get("/descargar/app-android").status_code == 404
+
+
+def test_entrar_con_huella_usa_el_codigo_del_celular(entorno):
+    app, _, u_path = entorno
+    token = _token(app)
+    c = app.test_client()
+    assert c.get("/api/usuario").get_json().get("autenticado") is not True
+    r = c.post("/api/dispositivo/login", headers={"Authorization": "Bearer " + token})
+    assert r.status_code == 200 and r.get_json()["nombre"] == "Andres"
+    u = c.get("/api/usuario").get_json()
+    assert u["user_id"] == 300 and u["rol"] == "TRABAJADOR"
+    # Código inventado o usuario borrado: no entra.
+    assert app.test_client().post("/api/dispositivo/login", headers={"Authorization": "Bearer x"}).status_code == 401
+    with open(u_path, "w", encoding="utf-8") as f:
+        json.dump([], f)
+    assert app.test_client().post("/api/dispositivo/login",
+                                  headers={"Authorization": "Bearer " + token}).status_code == 401
