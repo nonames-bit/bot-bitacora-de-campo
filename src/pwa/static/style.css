@@ -5251,3 +5251,22 @@ button:active,
 .ind-ley-pend { background: repeating-linear-gradient(45deg, var(--texto-suave) 0 2px, var(--verde-marca-pastel) 2px 4px); opacity: 0.7; }
 .ind-graf-detalle { font-size: 13px; background: var(--verde-marca-pastel); border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 7px 10px; margin-top: 8px; color: var(--texto); }
 .gal-toggle[aria-expanded="true"] { border-radius: 10px 10px 0 0; }
+
+/* ---------- Lista de sugerencias propia (66-sugerencias.js) ----------
+   Reemplaza el menú nativo del <datalist>, que en la app Android salía
+   gris, semitransparente y borroso. Fondo sólido, sin transparencias. */
+.sugerencias-lista {
+  position: fixed; z-index: 100000; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--superficie); color: var(--texto); opacity: 1;
+  border: 1.5px solid var(--borde-fuerte); border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.sugerencias-lista .sug-op {
+  display: flex; align-items: baseline; gap: 8px; min-height: 44px; box-sizing: border-box;
+  padding: 10px 14px; border-bottom: 1px solid var(--borde-fuerte); cursor: pointer;
+}
+.sugerencias-lista .sug-op:last-child { border-bottom: 0; }
+.sugerencias-lista .sug-op:active, .sugerencias-lista .sug-op:hover { background: var(--verde-marca-pastel); }
+.sugerencias-lista .sug-valor { font-weight: 700; font-size: 16px; white-space: nowrap; }
+.sugerencias-lista .sug-detalle { font-size: 14px; color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugerencias-lista .sug-mas { padding: 8px 14px; font-size: 13px; color: var(--texto-suave); font-style: italic; }

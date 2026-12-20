@@ -637,7 +637,7 @@
   }
   // Delegación global para inputs con datalist para que siempre estén precargados al enfocar o teclear
   document.addEventListener("focusin", function (e) {
-    var list = e.target && e.target.getAttribute && e.target.getAttribute("list");
+    var list = e.target && e.target.getAttribute && (e.target.getAttribute("data-lista") || e.target.getAttribute("list"));
     if (list === "dl-tags" || list === "dl-potreros") {
       cargarListasAutocompletar();
     } else if (list === "dl-toros") {
@@ -645,7 +645,7 @@
     }
   });
   document.addEventListener("input", function (e) {
-    var list = e.target && e.target.getAttribute && e.target.getAttribute("list");
+    var list = e.target && e.target.getAttribute && (e.target.getAttribute("data-lista") || e.target.getAttribute("list"));
     if (list === "dl-tags" || list === "dl-potreros") {
       onInputSugerir(e);
     }
