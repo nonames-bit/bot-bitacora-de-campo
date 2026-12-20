@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var deferredPromptLogin = null;
-  var esStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  var esStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone || !!window.BitacoraAndroid;
   var esIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   var boxInst = document.getElementById('box-instalar-login');
   var btnInst = document.getElementById('btn-instalar-login');
@@ -51,6 +51,35 @@
   var btn = document.getElementById('btn-huella-login');
   var msg = document.getElementById('huella-msg');
   if (!box || !btn) return;
+
+  // App Android: el navegador interno no tiene huella web; la app la pide
+  // con la huella / bloqueo del celular y entra con el código del celular.
+  var app = window.BitacoraAndroid;
+  if (app && typeof app.huellaDisponible === 'function') {
+    var nombreApp = '';
+    try { if (app.huellaDisponible()) nombreApp = app.nombreVinculado() || 'usuario'; } catch (eA) {}
+    if (nombreApp) {
+      box.style.display = 'block';
+      btn.lastChild.textContent = ' Ingresar con huella (' + nombreApp + ')';
+      window.__huellaAndroid = function (token) {
+        if (msg) msg.textContent = 'Entrando…';
+        fetch('/api/dispositivo/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Authorization': 'Bearer ' + token }
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && d.ok) { window.location.href = '/'; return; }
+          if (msg) msg.textContent = (d && d.error) || 'No se pudo entrar. Use su PIN.';
+        }).catch(function () { if (msg) msg.textContent = 'Sin conexión. Intente de nuevo.'; });
+      };
+      window.__huellaAndroidError = function (texto) { if (msg) msg.textContent = texto || ''; };
+      btn.addEventListener('click', function () {
+        if (msg) msg.textContent = '';
+        app.pedirHuella();
+      });
+    }
+    return;
+  }
 
   var soportado = !!window.PublicKeyCredential && window.isSecureContext && !!navigator.credentials;
   if (!soportado) return;

@@ -866,7 +866,7 @@ def crear_app(db_path: str = DB_PATH_DEFAULT, users_file: str = USERS_FILE_DEFAU
         "webauthn_disponible", "webauthn_login_opciones", "webauthn_login_verificar",
         # App Android: el servicio de GPS manda puntos con el código propio
         # del celular (Bearer), sin sesión (ver rutas/app_android.py).
-        "telemetria_lote_dispositivo",
+        "telemetria_lote_dispositivo", "dispositivo_login",
         # Avisos nativos de la app: también con el código del celular.
         "app_firebase_config", "app_aviso_token", "app_aviso_token_borrar",
     }

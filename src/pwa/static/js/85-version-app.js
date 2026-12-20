@@ -158,6 +158,12 @@
     var estado = document.getElementById("menu-android-estado");
     var btn = document.getElementById("menu-btn-android");
     if (!estado || !btn) return;
+    // En iPhone no aplica: allá se usa "Instalar" (acceso directo).
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent || "")) {
+      var bloqueA = document.getElementById("menu-android-bloque");
+      if (bloqueA) bloqueA.style.display = "none";
+      return;
+    }
     if (window.BitacoraAndroid) {
       var v = "";
       try { v = window.BitacoraAndroid.version(); } catch (e) {}
@@ -166,6 +172,13 @@
     }
     fetch("/api/app-android").then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.disponible) {
+        // En Android se usa la app (APK): el "Instalar" del navegador
+        // confundía al salir junto. En iPhone y computador sigue igual.
+        if (/Android/i.test(navigator.userAgent || "")) {
+          window.__hayApkAndroid = true;
+          var topInst = document.getElementById("btn-instalar-app");
+          if (topInst) topInst.style.display = "none";
+        }
         estado.textContent = "Para que la ubicación se registre con el celular bloqueado. Versión del " + d.fecha + " · " + d.tamano_mb + " MB.";
         btn.style.display = "";
       } else {

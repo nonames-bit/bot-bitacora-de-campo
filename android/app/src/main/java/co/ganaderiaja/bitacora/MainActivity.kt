@@ -4,6 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,6 +24,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONObject
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
@@ -277,5 +282,66 @@ class MainActivity : Activity() {
                 Avisos.registrar(this@MainActivity, forzar = true)
             }
         }
+
+        /** Hay código de una persona en este celular y el celular tiene bloqueo. */
+        @JavascriptInterface
+        fun huellaDisponible(): Boolean = huellaPosible()
+
+        @JavascriptInterface
+        fun nombreVinculado(): String =
+            if (Ajustes.token(this@MainActivity) != null) Ajustes.nombre(this@MainActivity) else ""
+
+        @JavascriptInterface
+        fun pedirHuella() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= 28 && huellaPosible()) mostrarHuella()
+                else avisarWeb("__huellaAndroidError", "Este celular no tiene huella ni bloqueo de pantalla. Use su PIN.")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- huella
+    private fun huellaPosible(): Boolean {
+        if (Build.VERSION.SDK_INT < 28 || Ajustes.token(this) == null) return false
+        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        return km.isDeviceSecure
+    }
+
+    private fun avisarWeb(funcion: String, valor: String) {
+        web.evaluateJavascript("window.$funcion && window.$funcion(${JSONObject.quote(valor)})", null)
+    }
+
+    @RequiresApi(28)
+    private fun mostrarHuella() {
+        val b = BiometricPrompt.Builder(this)
+            .setTitle("Bitácora JA")
+            .setSubtitle("Entrar como " + Ajustes.nombre(this))
+        val ejecutor = mainExecutor
+        when {
+            Build.VERSION.SDK_INT >= 30 -> b.setAllowedAuthenticators(
+                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+            Build.VERSION.SDK_INT == 29 -> {
+                @Suppress("DEPRECATION")
+                b.setDeviceCredentialAllowed(true)
+            }
+            else -> b.setNegativeButton("Usar PIN", ejecutor) { _, _ -> }
+        }
+        b.build().authenticate(CancellationSignal(), ejecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                val token = Ajustes.token(this@MainActivity) ?: return
+                avisarWeb("__huellaAndroid", token)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                    errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                    avisarWeb("__huellaAndroidError", "")
+                } else {
+                    avisarWeb("__huellaAndroidError", errString.toString())
+                }
+            }
+        })
     }
 }
