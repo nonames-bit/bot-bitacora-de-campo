@@ -18961,6 +18961,29 @@
   setInterval(function () { if (document.visibilityState === "visible") comprobarVersion(); }, 30 * 60 * 1000);
   pintarEstadoVersion();
   setTimeout(comprobarVersion, 2500);
+
+  /* ---------- App Android (menú de usuario) ----------
+     Dentro de la app dice la versión; en el navegador muestra el botón de
+     descarga si el APK ya está en el servidor. */
+  (function pintarAppAndroid() {
+    var estado = document.getElementById("menu-android-estado");
+    var btn = document.getElementById("menu-btn-android");
+    if (!estado || !btn) return;
+    if (window.BitacoraAndroid) {
+      var v = "";
+      try { v = window.BitacoraAndroid.version(); } catch (e) {}
+      estado.textContent = "Estás en la app" + (v ? " (versión " + v + ")" : "") + ". La ubicación se comparte de 5 a. m. a 7 p. m.";
+      return;
+    }
+    fetch("/api/app-android").then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.disponible) {
+        estado.textContent = "Para que la ubicación se registre con el celular bloqueado. Versión del " + d.fecha + " · " + d.tamano_mb + " MB.";
+        btn.style.display = "";
+      } else {
+        estado.textContent = "Todavía no está publicada.";
+      }
+    }).catch(function () {});
+  })();
   /* ---------- Página dedicada /ficha/<tag> (destino del QR) ---------- */
   var fb = document.getElementById("ficha");
   function arrancarDesdeUrl() {
