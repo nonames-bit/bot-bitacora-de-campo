@@ -153,6 +153,14 @@
       var lista = document.getElementById("menu-huella-lista");
       var sub = document.getElementById("menu-huella-sub");
       if (!btnHuella || !bloque || !lista) return;
+      // App Android vieja (antes de la huella): la huella web no sirve dentro
+      // de la app; hay que actualizarla.
+      if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible !== "function") {
+        btnHuella.style.display = "flex";
+        bloque.style.display = "none";
+        if (sub) sub.textContent = "Actualice la app para usarla";
+        return;
+      }
       // App Android: la huella la maneja la app (ver login.js).
       if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible === "function") {
         btnHuella.style.display = "flex";
@@ -355,6 +363,10 @@
     var menuBtnHuella = document.getElementById("menu-btn-huella");
     if (menuBtnHuella) {
       menuBtnHuella.addEventListener("click", function () {
+        if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible !== "function") {
+          mostrarPasosActualizarApp("");
+          return;
+        }
         if (window.BitacoraAndroid && typeof window.BitacoraAndroid.huellaDisponible === "function") {
           var ok = false;
           try { ok = window.BitacoraAndroid.huellaDisponible(); } catch (eH2) {}

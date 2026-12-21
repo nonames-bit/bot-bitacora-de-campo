@@ -52,12 +52,27 @@ def test_lote_con_codigo_guarda_puntos_con_su_hora(entorno):
         {"lat": 10.0, "lon": -70.0, "fecha": hoy, "hora": "06:14:00"},  # fuera de la finca
     ]})
     assert r.status_code == 200
-    assert r.get_json() == {"ok": True, "recibidos": 3, "guardados": 2}
+    assert r.get_json() == {"ok": True, "recibidos": 3, "guardados": 2, "rastrear": True}
     d = Database(ruta)
     filas = d.query("SELECT user_id, hora, evento_origen, potrero_nombre FROM telemetria_gps ORDER BY hora")
     d.close()
     assert [(f["user_id"], f["hora"], f["evento_origen"], f["potrero_nombre"]) for f in filas] == [
         (300, "06:10:00", "segundo_plano", "CORRAL"), (300, "06:12:00", "segundo_plano", "CORRAL")]
+
+
+def test_duenos_y_administradores_no_se_rastrean(entorno):
+    app, ruta, u_path = entorno
+    token = _token(app)
+    # La misma persona pasa a ADMIN: sus puntos ya no se guardan y la app apaga el GPS.
+    with open(u_path, "w", encoding="utf-8") as f:
+        json.dump([{"user_id": 300, "nombre": "Andres", "rol": "ADMIN", "pin": "7777"}], f)
+    hoy = date.today().isoformat()
+    r = app.test_client().post("/api/telemetria/lote", headers={"Authorization": "Bearer " + token}, json={
+        "puntos": [{"lat": 3.4060, "lon": -74.0940, "fecha": hoy, "hora": "06:10:00"}]})
+    assert r.get_json() == {"ok": True, "recibidos": 1, "guardados": 0, "rastrear": False}
+    d = Database(ruta)
+    assert d.query("SELECT id FROM telemetria_gps") == []
+    d.close()
 
 
 def test_lote_con_codigo_malo_o_usuario_borrado(entorno):

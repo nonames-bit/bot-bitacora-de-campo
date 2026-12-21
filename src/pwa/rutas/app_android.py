@@ -123,6 +123,11 @@ def registrar(app, ctx, h):
             puntos = datos.get("puntos") or []
             if not isinstance(puntos, list):
                 return jsonify({"ok": False, "error": "Formato inválido."}), 400
+            if str(rol).upper() != "TRABAJADOR":
+                # Jaime: solo se rastrea a los operarios. Se dan por recibidos
+                # (la app los borra) y se le dice que apague el GPS.
+                return jsonify({"ok": True, "recibidos": min(len(puntos), MAX_PUNTOS_LOTE),
+                                "guardados": 0, "rastrear": False})
             guardados = 0
             for p in puntos[:MAX_PUNTOS_LOTE]:
                 if not isinstance(p, dict):
@@ -152,7 +157,8 @@ def registrar(app, ctx, h):
             db.conn.commit()
             # Recibidos (aunque estén fuera de la finca y no se guarden): la
             # app los borra de su cola.
-            return jsonify({"ok": True, "recibidos": min(len(puntos), MAX_PUNTOS_LOTE), "guardados": guardados})
+            return jsonify({"ok": True, "recibidos": min(len(puntos), MAX_PUNTOS_LOTE),
+                            "guardados": guardados, "rastrear": True})
         finally:
             db.close()
 

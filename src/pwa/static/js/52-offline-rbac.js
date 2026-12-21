@@ -161,6 +161,8 @@
   function vincularAppAndroid(u) {
     var app = window.BitacoraAndroid;
     if (!app || !u || u.user_id == null) return;
+    // Solo los operarios comparten la ubicación en segundo plano.
+    try { if (app.rastreo) app.rastreo(String(u.rol || "").toUpperCase() === "TRABAJADOR"); } catch (e) { /* app vieja */ }
     try {
       if (String(app.usuarioVinculado() || "") === String(u.user_id)) return;
     } catch (e) { return; }

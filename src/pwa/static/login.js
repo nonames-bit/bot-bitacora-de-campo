@@ -80,6 +80,18 @@
     }
     return;
   }
+  // App Android vieja (sin huella propia): la huella web no funciona dentro
+  // de la app, así que en vez de un botón que no hace nada se pide actualizar.
+  if (app) {
+    box.style.display = 'block';
+    btn.lastChild.textContent = ' Huella: actualice la app';
+    btn.addEventListener('click', function () {
+      if (!msg) return;
+      msg.innerHTML = 'Esta versión de la app no tiene huella. '
+        + '<a href="/descargar/app-android">Descargue la nueva</a>, ábrala y entre una vez con su PIN.';
+    });
+    return;
+  }
 
   var soportado = !!window.PublicKeyCredential && window.isSecureContext && !!navigator.credentials;
   if (!soportado) return;
