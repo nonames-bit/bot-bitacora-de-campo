@@ -308,8 +308,12 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pedirHuella() {
             runOnUiThread {
-                if (Build.VERSION.SDK_INT >= 28 && huellaPosible()) mostrarHuella()
-                else avisarWeb("__huellaAndroidError", "Este celular no tiene huella ni bloqueo de pantalla. Use su PIN.")
+                when {
+                    Ajustes.token(this@MainActivity) == null -> avisarWeb("__huellaAndroidError",
+                        "Este celular ya no tiene su ingreso guardado. Entre una vez con su PIN y la huella vuelve a quedar activa.")
+                    Build.VERSION.SDK_INT >= 28 && huellaPosible() -> mostrarHuella()
+                    else -> avisarWeb("__huellaAndroidError", "Este celular no tiene huella ni bloqueo de pantalla. Use su PIN.")
+                }
             }
         }
     }
@@ -325,8 +329,14 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.$funcion && window.$funcion(${JSONObject.quote(valor)})", null)
     }
 
+    /** Huella abierta: un segundo toque no abre otra (en algunos Samsung se trababa). */
+    private var huellaAbierta: CancellationSignal? = null
+
     @RequiresApi(28)
     private fun mostrarHuella() {
+        if (huellaAbierta != null) return
+        val senal = CancellationSignal()
+        huellaAbierta = senal
         val b = BiometricPrompt.Builder(this)
             .setTitle("Bitácora JA")
             .setSubtitle("Entrar como " + Ajustes.nombre(this))
@@ -340,15 +350,25 @@ class MainActivity : Activity() {
                 @Suppress("DEPRECATION")
                 b.setDeviceCredentialAllowed(true)
             }
-            else -> b.setNegativeButton("Usar PIN", ejecutor) { _, _ -> }
+            else -> b.setNegativeButton("Usar PIN", ejecutor) { _, _ ->
+                huellaAbierta = null
+                avisarWeb("__huellaAndroidError", "")
+            }
         }
-        b.build().authenticate(CancellationSignal(), ejecutor, object : BiometricPrompt.AuthenticationCallback() {
+        val prompt = try { b.build() } catch (e: Exception) {
+            huellaAbierta = null
+            avisarWeb("__huellaAndroidError", "No se pudo abrir la huella en este celular. Use su PIN.")
+            return
+        }
+        try { prompt.authenticate(senal, ejecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                huellaAbierta = null
                 val token = Ajustes.token(this@MainActivity) ?: return
                 avisarWeb("__huellaAndroid", token)
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                huellaAbierta = null
                 if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
                     errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
                     avisarWeb("__huellaAndroidError", "")
@@ -356,6 +376,9 @@ class MainActivity : Activity() {
                     avisarWeb("__huellaAndroidError", errString.toString())
                 }
             }
-        })
+        }) } catch (e: Exception) {
+            huellaAbierta = null
+            avisarWeb("__huellaAndroidError", "No se pudo abrir la huella en este celular. Use su PIN.")
+        }
     }
 }
