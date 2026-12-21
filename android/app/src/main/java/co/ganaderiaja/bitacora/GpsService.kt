@@ -56,7 +56,7 @@ class GpsService : Service(), LocationListener {
         private const val NOTIF_ID = 7
 
         fun iniciar(ctx: Context) {
-            if (Ajustes.token(ctx) == null) return
+            if (Ajustes.token(ctx) == null || !Ajustes.rastrear(ctx)) return
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) return
             val i = Intent(ctx, GpsService::class.java)
@@ -108,7 +108,7 @@ class GpsService : Service(), LocationListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Ajustes.token(this) == null) {
+        if (Ajustes.token(this) == null || !Ajustes.rastrear(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -221,6 +221,7 @@ class GpsService : Service(), LocationListener {
                 vueltas++
                 val lineas = cola.primeros(200)
                 if (lineas.isEmpty()) break
+                var siga = true
                 val codigo = try {
                     val con = URL(BuildConfig.URL_BITACORA + "/api/telemetria/lote").openConnection() as HttpURLConnection
                     con.requestMethod = "POST"
@@ -231,12 +232,23 @@ class GpsService : Service(), LocationListener {
                     con.setRequestProperty("Authorization", "Bearer $token")
                     con.outputStream.use { it.write(cola.comoLote(lineas).toByteArray(Charsets.UTF_8)) }
                     val c = con.responseCode
+                    if (c in 200..299) {
+                        // El servidor dice si esta persona se rastrea (solo operarios).
+                        val r = con.inputStream.bufferedReader().use { it.readText() }
+                        siga = try { JSONObject(r).optBoolean("rastrear", true) } catch (_: Exception) { true }
+                    }
                     con.disconnect()
                     c
                 } catch (e: Exception) {
                     -1
                 }
                 when {
+                    codigo in 200..299 && !siga -> {
+                        Ajustes.ponerRastreo(this, false)
+                        cola.vaciar()
+                        handler.post { stopSelf() }
+                        break
+                    }
                     codigo in 200..299 -> cola.quitarPrimeros(lineas.size)
                     codigo == 401 -> {
                         // Código vencido o usuario borrado: hay que volver a entrar.

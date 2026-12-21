@@ -21,6 +21,10 @@ object Ajustes {
         prefs(ctx).edit().remove("token").remove("usuario").remove("nombre").apply()
     }
 
+    /** Solo los operarios comparten la ubicación en segundo plano (lo dice la bitácora). */
+    fun rastrear(ctx: Context): Boolean = prefs(ctx).getBoolean("rastrear", false)
+    fun ponerRastreo(ctx: Context, si: Boolean) = prefs(ctx).edit().putBoolean("rastrear", si).apply()
+
     fun yaPidioBateria(ctx: Context): Boolean = prefs(ctx).getBoolean("pidio_bateria", false)
     fun marcarPidioBateria(ctx: Context) = prefs(ctx).edit().putBoolean("pidio_bateria", true).apply()
     fun yaPidioSiempre(ctx: Context): Boolean = prefs(ctx).getBoolean("pidio_siempre", false)

@@ -153,6 +153,8 @@ class MainActivity : Activity() {
     private fun despuesDePermisos() {
         if (!tiene(Manifest.permission.ACCESS_FINE_LOCATION)) return
         GpsService.iniciar(this)
+        // Dueños y administradores no se rastrean: no se les pide nada más.
+        if (!Ajustes.rastrear(this)) return
         // "Permitir todo el tiempo": así el GPS sigue si Android reinicia el servicio.
         if (Build.VERSION.SDK_INT >= 29 && !tiene(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             && !Ajustes.yaPidioSiempre(this)) {
@@ -248,6 +250,18 @@ class MainActivity : Activity() {
             Ajustes.guardar(this@MainActivity, token, usuario, nombre)
             runOnUiThread { GpsService.iniciar(this@MainActivity) }
             Avisos.registrar(this@MainActivity, forzar = true)
+        }
+
+        /** La bitácora dice si esta persona comparte la ubicación (solo operarios). */
+        @JavascriptInterface
+        fun rastreo(si: Boolean) {
+            val antes = Ajustes.rastrear(this@MainActivity)
+            Ajustes.ponerRastreo(this@MainActivity, si)
+            runOnUiThread {
+                if (!si) GpsService.detener(this@MainActivity)
+                else if (!antes) despuesDePermisos()
+                else GpsService.iniciar(this@MainActivity)
+            }
         }
 
         @JavascriptInterface
