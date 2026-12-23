@@ -10,6 +10,18 @@
   // encapsuladas en JA sin alias local.
   var esc = window.JA.esc;
   // Permite solo <b> y <br> después de escapar. Cualquier otra etiqueta queda texto.
+  // Condición corporal: una sola escala 1 a 5 (en medios puntos) para toda
+  // la app. Antes cada formulario traía sólo 2.0–4.0 aunque decía "1-5".
+  var ESCALA_CC = [
+    ["1.0", "1.0 · Muy flaca"], ["1.5", "1.5"], ["2.0", "2.0 · Flaca"], ["2.5", "2.5"],
+    ["3.0", "3.0 · Buena"], ["3.5", "3.5"], ["4.0", "4.0 · Gorda"], ["4.5", "4.5"], ["5.0", "5.0 · Muy gorda"]
+  ];
+  function opcionesCC(seleccionado) {
+    return "<option value=''>Sin anotar</option>" + ESCALA_CC.map(function (o) {
+      return "<option value='" + o[0] + "'" + (o[0] === seleccionado ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("");
+  }
+
   function htmlBasico(s) {
     return esc(s).replace(/&lt;(\/?)(b|br)\s*\/?&gt;/gi, "<$1$2>");
   }
