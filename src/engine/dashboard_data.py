@@ -3047,6 +3047,10 @@ def datos_ficha_animal(db: Database, tag: str) -> dict:
             "fecha_nacimiento": an["fecha_nacimiento"], "estado": an["estado"],
             "hierro": an.get("hierro"), "chip": an.get("chip"), "color": an.get("color"),
             "notas": an.get("notas"),
+            "para_descarte": bool(an.get("para_descarte")),
+            "descarte_motivo": an.get("descarte_motivo"),
+            "descarte_fecha": an.get("descarte_fecha"),
+            "cuartos_funcionales": an.get("cuartos_funcionales"),
             "qr_payload": f"JA://animal/{an['tag']}", "qr_url": f"/ficha/{an['tag']}"}
     try:
         base["composicion_racial"] = db.obtener_composicion_racial(aid)

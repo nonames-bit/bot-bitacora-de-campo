@@ -174,15 +174,27 @@
         + icon("alertTriangle", 12) + "<span>" + (String(f.sexo || "").toLowerCase().indexOf("m") === 0 ? "Huérfano" : "Huérfana") + " · madre " + esc(f.huerfana.madre) + " murió"
         + (f.huerfana.fecha_muerte ? " " + esc(fechaCorta(f.huerfana.fecha_muerte)) : "") + "</span></a>"
       : "";
+    // Marca "va para descarte" y cuartos de la ubre (Jaime, 2026-12-23). Solo
+    // en animales activos: vendido/muerto ya salió del hato.
+    var activoFicha = String(f.estado || "ACTIVO").toUpperCase() === "ACTIVO";
+    var descarteChip = (activoFicha && f.para_descarte)
+      ? "<span class='chip rojo' style='font-weight:700; display:inline-flex; align-items:center; gap:4px; max-width:100%; white-space:normal;' title='Marcado para descarte" + (f.descarte_fecha ? " el " + esc(fechaCorta(f.descarte_fecha)) : "") + "'>"
+        + icon("ban", 12) + "<span>PARA DESCARTE" + (f.descarte_motivo ? " · " + esc(f.descarte_motivo) : "") + "</span></span>"
+      : "";
+    var nCuartos = Number(f.cuartos_funcionales);
+    var cuartosChip = (f.cuartos_funcionales != null && f.cuartos_funcionales !== "" && nCuartos >= 1 && nCuartos <= 4)
+      ? "<span class='chip " + (nCuartos === 4 ? "verde" : (nCuartos >= 3 ? "ambar" : "rojo")) + "' style='font-weight:600; display:inline-flex; align-items:center; gap:4px;' title='Cuartos de la ubre que funcionan'>"
+        + icon("milk", 12) + "<span>" + (nCuartos === 4 ? "4 cuartos" : nCuartos + (nCuartos === 1 ? " cuarto" : " cuartos") + " de 4") + "</span></span>"
+      : "";
     var retiroChip = f.en_retiro ? "<span class='chip rojo' style='font-weight:bold; display:inline-flex; align-items:center; gap:4px;'>" + icon("alert", 12) + "<span>EN RETIRO</span></span>" : "";
 
     head += "<div class='datos' style='flex:1; min-width:0;'>"
       + "<div style='display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:5px;'>"
       + "<b style='font-size:19px; letter-spacing:-0.02em;'>" + esc(f.tag) + (f.nombre ? " · " + esc(f.nombre) : "") + "</b>"
-      + estadoChip + retiroChip
+      + estadoChip + retiroChip + descarteChip
       + "</div>"
       + "<div style='display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-bottom:5px;'>"
-      + fisioChip + huerfanaChip + reproChip + potChip + hierroChip
+      + fisioChip + huerfanaChip + reproChip + cuartosChip + potChip + hierroChip
       + "</div>"
       + "<span class='meta' style='font-size:12px; color:var(--texto-suave);'>"
       + esc(f.sexo || "") + " · " + esc(f.raza || "S/D")

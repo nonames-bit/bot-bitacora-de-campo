@@ -20,7 +20,7 @@
     control_leche: { nombre: "Control lechero", icono: "milk", vacio: "Todas las vacas en ordeño tienen control del último mes." },
     bajo_peso: { nombre: "Bajo peso", icono: "trendDown", vacio: "Ningún animal con ganancia baja en los últimos pesajes." },
     venta: { nombre: "Venta", icono: "banknote", vacio: "Ningún macho en peso de venta (≥ 400 kg)." },
-    descarte: { nombre: "Descarte", icono: "ban", vacio: "Ninguna vaca candidata a descarte." },
+    descarte: { nombre: "Descarte", icono: "ban", vacio: "Ningún animal marcado ni candidato a descarte." },
     categoria: { nombre: "Cambio de categoría", icono: "refresh", vacio: "Ningún animal cambió de categoría este mes." }
   };
 

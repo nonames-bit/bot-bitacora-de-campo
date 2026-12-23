@@ -882,7 +882,7 @@
     control_leche: { nombre: "Control lechero", icono: "milk", vacio: "Todas las vacas en ordeño tienen control del último mes." },
     bajo_peso: { nombre: "Bajo peso", icono: "trendDown", vacio: "Ningún animal con ganancia baja en los últimos pesajes." },
     venta: { nombre: "Venta", icono: "banknote", vacio: "Ningún macho en peso de venta (≥ 400 kg)." },
-    descarte: { nombre: "Descarte", icono: "ban", vacio: "Ninguna vaca candidata a descarte." },
+    descarte: { nombre: "Descarte", icono: "ban", vacio: "Ningún animal marcado ni candidato a descarte." },
     categoria: { nombre: "Cambio de categoría", icono: "refresh", vacio: "Ningún animal cambió de categoría este mes." }
   };
 
@@ -9638,6 +9638,8 @@
     if (r.repro) chips += _chipResumen(r.repro);
     if (r.en_retiro) chips += "<span class='chip rojo'>En retiro</span>";
     if (r.huerfana_de) chips += "<span class='chip ambar'>Huérfana</span>";
+    if (r.para_descarte) chips += "<span class='chip rojo'>Para descarte</span>";
+    if (r.cuartos != null && Number(r.cuartos) < 4) chips += "<span class='chip ambar'>" + esc(r.cuartos) + (Number(r.cuartos) === 1 ? " cuarto" : " cuartos") + "</span>";
     return _fotoMini(r)
       + "<span class='ra-texto'><b class='ra-tag'>" + esc(r.tag) + (r.nombre ? " · " + esc(r.nombre) : "") + "</b>"
       + (edad ? " <span class='ra-suave'>· " + esc(edad) + "</span>" : "")
@@ -9664,6 +9666,8 @@
     if (r.ultimo_parto) det += _filaDet("Último parto", esc(fechaCorta(r.ultimo_parto)));
     if (r.cria_al_pie) det += _filaDet("Cría al pie", _saltoAnimal(r.cria_al_pie));
     if (r.madre) det += _filaDet("Madre", _saltoAnimal(r.madre) + (r.huerfana_de ? " <span class='ra-suave'>(murió)</span>" : ""));
+    if (r.cuartos != null) det += _filaDet("Ubre", esc(Number(r.cuartos) === 4 ? "Los 4 cuartos funcionan" : r.cuartos + " de 4 cuartos funcionan"));
+    if (r.para_descarte) det += _filaDet("Descarte", "<span style='color:var(--color-rojo-txt);'>Va para descarte" + (r.descarte_motivo ? ": " + esc(r.descarte_motivo) : "") + "</span>");
     if (r.en_retiro) det += _filaDet("Retiro", "<span style='color:var(--color-rojo-txt);'>Tiene retiro de leche o carne vigente</span>");
     if (guardadoEl) det += "<div class='ra-suave' style='margin-top:4px;'>Sin señal: datos guardados " + esc(guardadoEl) + ".</div>";
     return det;
@@ -14828,15 +14832,27 @@
         + icon("alertTriangle", 12) + "<span>" + (String(f.sexo || "").toLowerCase().indexOf("m") === 0 ? "Huérfano" : "Huérfana") + " · madre " + esc(f.huerfana.madre) + " murió"
         + (f.huerfana.fecha_muerte ? " " + esc(fechaCorta(f.huerfana.fecha_muerte)) : "") + "</span></a>"
       : "";
+    // Marca "va para descarte" y cuartos de la ubre (Jaime, 2026-12-23). Solo
+    // en animales activos: vendido/muerto ya salió del hato.
+    var activoFicha = String(f.estado || "ACTIVO").toUpperCase() === "ACTIVO";
+    var descarteChip = (activoFicha && f.para_descarte)
+      ? "<span class='chip rojo' style='font-weight:700; display:inline-flex; align-items:center; gap:4px; max-width:100%; white-space:normal;' title='Marcado para descarte" + (f.descarte_fecha ? " el " + esc(fechaCorta(f.descarte_fecha)) : "") + "'>"
+        + icon("ban", 12) + "<span>PARA DESCARTE" + (f.descarte_motivo ? " · " + esc(f.descarte_motivo) : "") + "</span></span>"
+      : "";
+    var nCuartos = Number(f.cuartos_funcionales);
+    var cuartosChip = (f.cuartos_funcionales != null && f.cuartos_funcionales !== "" && nCuartos >= 1 && nCuartos <= 4)
+      ? "<span class='chip " + (nCuartos === 4 ? "verde" : (nCuartos >= 3 ? "ambar" : "rojo")) + "' style='font-weight:600; display:inline-flex; align-items:center; gap:4px;' title='Cuartos de la ubre que funcionan'>"
+        + icon("milk", 12) + "<span>" + (nCuartos === 4 ? "4 cuartos" : nCuartos + (nCuartos === 1 ? " cuarto" : " cuartos") + " de 4") + "</span></span>"
+      : "";
     var retiroChip = f.en_retiro ? "<span class='chip rojo' style='font-weight:bold; display:inline-flex; align-items:center; gap:4px;'>" + icon("alert", 12) + "<span>EN RETIRO</span></span>" : "";
 
     head += "<div class='datos' style='flex:1; min-width:0;'>"
       + "<div style='display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:5px;'>"
       + "<b style='font-size:19px; letter-spacing:-0.02em;'>" + esc(f.tag) + (f.nombre ? " · " + esc(f.nombre) : "") + "</b>"
-      + estadoChip + retiroChip
+      + estadoChip + retiroChip + descarteChip
       + "</div>"
       + "<div style='display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-bottom:5px;'>"
-      + fisioChip + huerfanaChip + reproChip + potChip + hierroChip
+      + fisioChip + huerfanaChip + reproChip + cuartosChip + potChip + hierroChip
       + "</div>"
       + "<span class='meta' style='font-size:12px; color:var(--texto-suave);'>"
       + esc(f.sexo || "") + " · " + esc(f.raza || "S/D")
@@ -16430,6 +16446,25 @@
       + campo("an-hierro", "Hierro / Marca a fuego", val(f && f.hierro), " placeholder='ej. JA'")
       + campo("an-chip", "Chip / RFID", val(f && f.chip), " placeholder='ej. 985...'")
       + campo("an-color", "Color / Pelo", val(f && f.color), " placeholder='ej. Negro'")
+      // Cuartos de la ubre que funcionan (solo hembras) y marca de descarte (Jaime, 2026-12-23).
+      + "<label id='an-cuartos-wrap' style='display:" + (sexoDef === "Macho" ? "none" : "block") + "; font-size:12.5px; font-weight:600;'>Cuartos de la ubre que funcionan"
+      + "<select id='an-cuartos' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); font-weight:400; margin-top:2px;'>"
+      + "<option value=''>— Sin anotar</option>"
+      + [4, 3, 2, 1].map(function (n) {
+          return "<option value='" + n + "'" + (f && Number(f.cuartos_funcionales) === n ? " selected" : "") + ">"
+            + (n === 4 ? "Los 4 cuartos" : n + (n === 1 ? " cuarto" : " cuartos")) + "</option>";
+        }).join("")
+      + "</select></label>"
+      + "<div style='padding:8px 12px; background:var(--color-ambar-bg); border-radius:6px; border:1px solid var(--borde);'>"
+      + "<label style='display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; cursor:pointer; margin:0;'>"
+      + "<input type='checkbox' id='an-descarte'" + (f && f.para_descarte ? " checked" : "") + " style='width:18px; height:18px;'> "
+      + icon("ban", 14) + "Va para descarte</label>"
+      + "<div id='an-descarte-motivo-wrap' style='display:" + (f && f.para_descarte ? "block" : "none") + "; margin-top:6px;'>"
+      + "<input id='an-descarte-motivo' value='" + val(f && f.descarte_motivo) + "' placeholder='Motivo (opcional), ej. mastitis, vieja, no queda preñada' list='dl-motivos-descarte'"
+      + " style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); font-weight:400;'>"
+      + "<datalist id='dl-motivos-descarte'><option value='Cuartos perdidos'><option value='Mastitis repetida'><option value='Vieja'><option value='No queda preñada'><option value='Poca leche'><option value='Patas / cojera'><option value='Mal temperamento'></datalist>"
+      + "<div style='font-size:11.5px; color:var(--texto-suave); margin-top:4px;'>Sigue en la finca y en el inventario; sale de la lista cuando se registre la venta o la baja.</div>"
+      + "</div></div>"
       + "<label style='display:block; font-size:12.5px; font-weight:600;'>Notas<textarea id='an-notas' rows='2' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); font-weight:400; margin-top:2px; font-family:inherit;'>" + val(f && f.notas) + "</textarea></label>"
       + "<p id='animal-form-error' class='aviso' style='display:none;'></p>"
       + "<button type='submit' class='tema-btn' style='padding:10px; background:var(--verde-marca); color:#fff; font-weight:700; border:none; border-radius:6px; cursor:pointer;'>" + icon("save", 15) + (esEdicion ? "Guardar Cambios" : "Crear Animal") + "</button>"
@@ -16445,9 +16480,18 @@
     if (btnCerrar) btnCerrar.addEventListener("click", cerrarModal);
     var selSexo = document.getElementById("an-sexo");
     var wrapToro = document.getElementById("an-toro-wrap");
+    var wrapCuartos = document.getElementById("an-cuartos-wrap");
     if (selSexo && wrapToro) {
       selSexo.addEventListener("change", function () {
         wrapToro.style.display = selSexo.value === "Macho" ? "block" : "none";
+        if (wrapCuartos) wrapCuartos.style.display = selSexo.value === "Macho" ? "none" : "block";
+      });
+    }
+    var chkDescarte = document.getElementById("an-descarte");
+    var wrapMotivo = document.getElementById("an-descarte-motivo-wrap");
+    if (chkDescarte && wrapMotivo) {
+      chkDescarte.addEventListener("change", function () {
+        wrapMotivo.style.display = chkDescarte.checked ? "block" : "none";
       });
     }
     var btnIrRect = document.getElementById("btn-ir-rectificar");
@@ -16488,6 +16532,9 @@
         potrero: q("#an-potrero").value, hierro: q("#an-hierro").value,
         chip: q("#an-chip").value, color: q("#an-color").value,
         notas: notasVal,
+        para_descarte: !!(q("#an-descarte") && q("#an-descarte").checked),
+        descarte_motivo: (q("#an-descarte-motivo") && q("#an-descarte-motivo").value) || "",
+        cuartos_funcionales: (q("#an-sexo").value === "Macho") ? "" : ((q("#an-cuartos") && q("#an-cuartos").value) || ""),
       };
       if (!esEdicion) payload.tag = tag;
       var errorEl = document.getElementById("animal-form-error");
