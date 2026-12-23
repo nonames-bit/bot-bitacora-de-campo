@@ -48,6 +48,42 @@ def registrar(app, ctx, h):
         tareas_equipo.filtrar(out, ("tareas_asignadas", "tareas_realizadas_hoy"), out["rol"], uid, nombre, usuarios)
         return jsonify(out)
 
+    @app.get("/api/eventos/finca")
+    def api_eventos_finca():
+        """Buscador de "Últimos eventos de la finca" (Tablero): filtra por
+        tipo (partos, ventas, muertes...), texto (arete, nombre, detalle) y
+        fechas, con paginación para "Ver más"."""
+        try:
+            from ...engine.dashboard_data import eventos_finca
+        except ImportError:  # ejecución directa
+            from src.engine.dashboard_data import eventos_finca  # type: ignore
+        tipo = (request.args.get("tipo") or "").strip() or None
+        q = (request.args.get("q") or "").strip()[:60] or None
+        desde = (request.args.get("desde") or "").strip() or None
+        hasta = (request.args.get("hasta") or "").strip() or None
+        limite = max(1, min(request.args.get("limite", 50, type=int) or 50, 200))
+        offset = max(0, request.args.get("offset", 0, type=int) or 0)
+        db = _db(db_path)
+        try:
+            # Se pide uno de más para saber si hay otra página.
+            filas = eventos_finca(db, tipo=tipo, q=q, desde=desde, hasta=hasta,
+                                  limite=limite + 1, offset=offset)
+        except Exception:
+            logger.exception("api_eventos_finca fallo")
+            return _error_interno(500)
+        finally:
+            try:
+                db.close()
+            except Exception:
+                pass
+        return jsonify({
+            "ok": True,
+            "eventos": filas[:limite],
+            "hay_mas": len(filas) > limite,
+            "offset": offset,
+            "rol": _rol_actual(),
+        })
+
     @app.get("/api/repro")
     def api_repro():
         desde = (request.args.get("desde") or "").strip() or None
