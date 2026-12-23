@@ -537,7 +537,7 @@
         }
         if (d["cap-cc"] || d["cap-peso"]) {
           h += "<div style='margin-bottom:6px; font-size:12px; color:var(--texto-suave);'>"
-            + (d["cap-cc"] ? ("Condición Corporal: <b>" + esc(d["cap-cc"]) + "/5</b> ") : "")
+            + (d["cap-cc"] ? ("Condición corporal: <b>" + esc(d["cap-cc"]) + " de 5</b> ") : "")
             + (d["cap-peso"] ? ("· Peso: <b>" + esc(d["cap-peso"]) + " kg</b>") : "")
             + "</div>";
         }

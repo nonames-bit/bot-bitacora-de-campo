@@ -17,6 +17,18 @@
   // encapsuladas en JA sin alias local.
   var esc = window.JA.esc;
   // Permite solo <b> y <br> después de escapar. Cualquier otra etiqueta queda texto.
+  // Condición corporal: una sola escala 1 a 5 (en medios puntos) para toda
+  // la app. Antes cada formulario traía sólo 2.0–4.0 aunque decía "1-5".
+  var ESCALA_CC = [
+    ["1.0", "1.0 · Muy flaca"], ["1.5", "1.5"], ["2.0", "2.0 · Flaca"], ["2.5", "2.5"],
+    ["3.0", "3.0 · Buena"], ["3.5", "3.5"], ["4.0", "4.0 · Gorda"], ["4.5", "4.5"], ["5.0", "5.0 · Muy gorda"]
+  ];
+  function opcionesCC(seleccionado) {
+    return "<option value=''>Sin anotar</option>" + ESCALA_CC.map(function (o) {
+      return "<option value='" + o[0] + "'" + (o[0] === seleccionado ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("");
+  }
+
   function htmlBasico(s) {
     return esc(s).replace(/&lt;(\/?)(b|br)\s*\/?&gt;/gi, "<$1$2>");
   }
@@ -6765,9 +6777,9 @@
       + "<label style='font-size:13px; font-weight:600;'>Peso Actual (kg):</label>"
       + "<input id='manga-peso' type='number' step='0.5' inputmode='decimal' class='manga-input-grande' placeholder='0.0' style='color:var(--verde-marca); font-size:38px; margin-bottom:12px;'>"
       + "<div style='display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;'>"
-      + "<div style='flex:1; min-width:130px;'><label style='font-size:12px;'>Condición Corporal:</label>"
+      + "<div style='flex:1; min-width:130px;'><label style='font-size:12px;'>Condición corporal (1 a 5):</label>"
       + "<select id='manga-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>"
-      + "<option value=''>CC (Opcional)</option><option value='2.0'>2.0 (Flaca)</option><option value='2.5'>2.5</option><option value='3.0'>3.0 (Óptima)</option><option value='3.5'>3.5</option><option value='4.0'>4.0 (Gorda)</option></select></div>"
+      + opcionesCC() + "</select></div>"
       + "<div style='flex:1; min-width:130px;'><label style='font-size:12px;'>Evento:</label>"
       + "<select id='manga-evento' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>"
       + "<option value='PESAJE'>Control Periódico</option><option value='DESTETE'>Destete</option><option value='ENTRADA'>Entrada / Compra</option><option value='VENTA'>Venta / Salida</option></select></div>"
@@ -7269,7 +7281,7 @@
         + "<p class='aviso' style='margin:2px 0;'>Datos de la madre en este mismo momento (opcional). El destete no seca a la vaca: si también dejó de ordeñarse, marque la casilla de arriba y se guarda el Secado aparte.</p>"
         + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
         + "<div style='flex:1;'><label>Peso de la Madre (kg): <input type='number' step='0.5' id='cap-peso-madre' placeholder='ej. 410' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
-        + "<div style='flex:1;'><label>Cond. Corporal Madre (1-5): <select id='cap-cc-madre' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'><option value=''>CC (Opcional)</option><option value='2.0'>2.0 (Flaca)</option><option value='2.5'>2.5</option><option value='3.0'>3.0 (Óptima)</option><option value='3.5'>3.5</option><option value='4.0'>4.0</option></select></label></div>"
+        + "<div style='flex:1;'><label>Condición corporal de la madre (1 a 5): <select id='cap-cc-madre' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>" + opcionesCC() + "</select></label></div>"
         + "</div>"
         + "<label>Potrero nuevo de la Madre (opcional): <input id='cap-pot-madre' placeholder='ej. Vacas Secas' list='dl-potreros' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Observaciones / Motivo: <input id='cap-notas' placeholder='Destete normal, adelantado por sequía, etc.' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
@@ -7288,7 +7300,7 @@
     } else if (tipo === "secado") {
       h += "<label>Arete / Tag de la Vaca: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
-        + "<div style='flex:1;'><label>Cond. Corporal (1-5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'><option value=''>CC (Opcional)</option><option value='2.0'>2.0 (Flaca)</option><option value='2.5'>2.5</option><option value='3.0'>3.0 (Óptima)</option><option value='3.5'>3.5</option><option value='4.0'>4.0</option></select></label></div>"
+        + "<div style='flex:1;'><label>Condición corporal (1 a 5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>" + opcionesCC() + "</select></label></div>"
         + "<div style='flex:1;'><label>Potrero nuevo (opcional): <input id='cap-pot-secado' placeholder='ej. Vacas Secas' list='dl-potreros' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "</div>"
         + "<label>Motivo: <select id='cap-motivo-secado' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'><option value='Fin de lactancia'>Fin de lactancia (programado)</option><option value='Baja producción'>Baja producción</option><option value='Mastitis'>Mastitis / problema de ubre</option><option value='Preparación para el parto'>Preparación para el próximo parto</option><option value='Otro'>Otro</option></select></label>"
@@ -7299,7 +7311,7 @@
     } else if (tipo === "pesaje") {
       h += "<label>Arete / Tag del animal: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Peso (kg): <input type='number' step='0.5' id='cap-peso' placeholder='ej. 430' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
-        + "<label>Condición Corporal (1-5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'><option value=''>CC (Opcional)</option><option value='2.0'>2.0 (Flaca)</option><option value='2.5'>2.5</option><option value='3.0'>3.0 (Óptima)</option><option value='3.5'>3.5</option><option value='4.0'>4.0</option></select></label>";
+        + "<label>Condición corporal (1 a 5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>" + opcionesCC() + "</select></label>";
     } else if (tipo === "tratamiento") {
       h += "<label>Arete / Tag: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Producto / Fármaco: <input id='cap-producto' placeholder='ej. Oxitetraciclina 20%' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
@@ -7382,7 +7394,7 @@
         + "</div>"
         + "<label>Hallazgo Zootécnico / Ovario (opcional): <input id='cap-palp-hallazgo' placeholder='ej. CL derecho 22mm, Folículo preovulatorio, Quiste, Útero normal...' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
-        + "<div style='flex:1;'><label>Condición Corporal (1-5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'><option value=''>CC (Opcional)</option><option value='2.0'>2.0 (Flaca)</option><option value='2.5'>2.5</option><option value='3.0' selected>3.0 (Óptima)</option><option value='3.5'>3.5</option><option value='4.0'>4.0</option></select></label></div>"
+        + "<div style='flex:1;'><label>Condición corporal (1 a 5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>" + opcionesCC() + "</select></label></div>"
         + "<div style='flex:1;'><label>Peso actual (kg, opcional): <input type='number' step='0.5' id='cap-peso' placeholder='ej. 450' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "</div>"
         + "<label>Veterinario / Profesional: <input id='cap-palp-responsable' list='dl-responsables' placeholder='ej. Jaime, Pipe, Sebas...' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
@@ -8086,7 +8098,7 @@
         }
         if (d["cap-cc"] || d["cap-peso"]) {
           h += "<div style='margin-bottom:6px; font-size:12px; color:var(--texto-suave);'>"
-            + (d["cap-cc"] ? ("Condición Corporal: <b>" + esc(d["cap-cc"]) + "/5</b> ") : "")
+            + (d["cap-cc"] ? ("Condición corporal: <b>" + esc(d["cap-cc"]) + " de 5</b> ") : "")
             + (d["cap-peso"] ? ("· Peso: <b>" + esc(d["cap-peso"]) + " kg</b>") : "")
             + "</div>";
         }
