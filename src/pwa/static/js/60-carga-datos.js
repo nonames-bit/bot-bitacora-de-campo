@@ -238,7 +238,7 @@
       modal.addEventListener("click", function (e) { if (e.target === modal) modal.style.display = "none"; });
     }
 
-    fetch("/api/eventos/recientes?limite=35")
+    fetch("/api/eventos/recientes?limite=50")
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.ok || !d.eventos || !d.eventos.length) {
