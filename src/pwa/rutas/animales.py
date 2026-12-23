@@ -54,6 +54,38 @@ def registrar(app, ctx, h):
             except Exception:
                 pass
 
+    @app.get("/api/sin-senal/resumenes")
+    def api_resumenes_sin_senal():
+        """El resumen de TODOS los animales activos en una sola respuesta,
+        para que el celular los guarde y los muestre sin señal en el potrero
+        (Jaime, 2026-12-23). La app lo pide sola cada pocas horas cuando hay
+        señal (static/js/53-sin-senal.js); es inventario presente, así que
+        solo ACTIVO."""
+        db_r = _db(db_path)
+        try:
+            filas = db_r.query(
+                "SELECT tag FROM animales WHERE estado = 'ACTIVO' "
+                "AND tag IS NOT NULL AND TRIM(tag) <> '' ORDER BY tag"
+            )
+            animales = []
+            for fila in filas:
+                try:
+                    r = _resumen_animal(db_r, fila["tag"])
+                except Exception:
+                    logger.exception("Resumen sin señal falló para %s", fila["tag"])
+                    continue
+                if r.get("existe"):
+                    animales.append(r)
+            return jsonify({"ok": True, "animales": animales})
+        except Exception:
+            logger.exception("Error al armar los resúmenes para usar sin señal")
+            return _error_interno(500)
+        finally:
+            try:
+                db_r.close()
+            except Exception:
+                pass
+
     def _campo_texto(datos, nombre):
         v = datos.get(nombre)
         if v is None:

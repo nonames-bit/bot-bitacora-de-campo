@@ -79,6 +79,9 @@ GPS, etc.) la maneja app.js directo contra IndexedDB, no este archivo.
 // v88: Aviso "Hay una versión nueva" + versión visible en el menú; los
 // estáticos con ?v= que no están en caché se piden a la red (antes se servía
 // el app.js viejo tras cada actualización hasta cerrar y abrir la app).
+// v89: trabajar sin señal -- caché aparte para los datos del hato (no se
+// borra al actualizar), y con señal débil se usa la copia a los 5 s en vez
+// de quedarse cargando.
 // BLOQUE 3: versionado automático por hash — CACHE y ?v= usan el token
 // __PWA_VERSION__ que Flask sustituye al servir /sw.js (sin bump manual).
 // P1.4 (auditoría 2026-09-23): (a) no se cachean /api/grafico* ni URLs con
@@ -96,6 +99,57 @@ var CACHE = "pwa-ja-__PWA_VERSION__"; // token → hash SHA1(estáticos) al serv
 // sirviendo sin señal después de cada despliegue. Cada foto tiene nombre
 // único, así que una miniatura guardada nunca queda vieja: caché primero.
 var CACHE_FOTOS = "pwa-ja-fotos-v1";
+// Datos para trabajar sin señal (Jaime, 2026-12-23: "hay potreros que no
+// tienen [señal] y no se puede cargar información"): lista del hato,
+// potreros con sus animales y el resumen de cada animal activo. La app los
+// baja sola cuando hay señal (53-sin-senal.js) y aquí se guardan aparte para
+// que NO se borren con cada actualización de la app.
+var CACHE_DATOS = "pwa-ja-datos-v1";
+// Con señal débil (una rayita) la red puede tardar minutos en contestar o
+// fallar: si hay copia guardada y la red no responde en este tiempo, se
+// muestra la copia (la respuesta de red, si llega, igual actualiza la copia).
+var ESPERA_RED_MS = 5000;
+
+function esDatosSinSenal(url) {
+  var p = url.pathname;
+  if (p === "/api/potreros/listado") return true;
+  if (p === "/api/buscar" && !url.searchParams.get("q")) return true;
+  return /^\/api\/animal\/[^/]+\/resumen$/.test(p);
+}
+
+// La copia más reciente entre la caché de la versión y la de datos sin señal.
+function copiaGuardada(req) {
+  return Promise.all([
+    caches.open(CACHE).then(function (c) { return c.match(req); }).catch(function () { return null; }),
+    caches.open(CACHE_DATOS).then(function (c) { return c.match(req); }).catch(function () { return null; })
+  ]).then(function (r) {
+    var a = r[0], b = r[1];
+    if (!a || !b) return a || b || null;
+    var ta = Date.parse(a.headers.get("X-SW-Stored-At") || "") || 0;
+    var tb = Date.parse(b.headers.get("X-SW-Stored-At") || "") || 0;
+    return tb > ta ? b : a;
+  });
+}
+
+// Red primero, pero sin quedarse pegada: si en ESPERA_RED_MS no contesta y
+// hay copia guardada, se entrega la copia. Sin copia se espera a la red.
+// sinRed() arma la respuesta cuando no hay ni red ni copia.
+function redConLimite(req, guardar, sinRed) {
+  return new Promise(function (resolve) {
+    var listo = false;
+    function entregar(r) { if (!listo) { listo = true; resolve(r); } }
+    var reloj = setTimeout(function () {
+      copiaGuardada(req).then(function (hit) { if (hit) entregar(hit); });
+    }, ESPERA_RED_MS);
+    fetch(req).then(function (r) {
+      clearTimeout(reloj);
+      entregar(guardar(r));
+    }, function () {
+      clearTimeout(reloj);
+      copiaGuardada(req).then(function (hit) { entregar(hit || sinRed()); });
+    });
+  });
+}
 // (P1.4c) Una sola URL canónica por asset (antes cada GIF/PNG aparecía con y
 // sin ?v= → ~1.2 MB duplicados en el precache). El match en runtime usa
 // ignoreSearch, así que una entrada plana sirve tanto /x como /x?v=<hash>.
@@ -168,7 +222,7 @@ self.addEventListener("install", function (e) {
 self.addEventListener("activate", function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== CACHE_FOTOS; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== CACHE_FOTOS && k !== CACHE_DATOS; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -191,7 +245,9 @@ function guardarEnCache(request, response, sellarTiempo) {
         });
       } catch (e) { /* si no se puede reconstruir, se cachea sin sello */ }
     }
-    caches.open(CACHE).then(function (c) { c.put(request, paraCache).catch(function () {}); });
+    var destino = CACHE;
+    try { if (esDatosSinSenal(new URL(request.url))) destino = CACHE_DATOS; } catch (e) { /* URL rara */ }
+    caches.open(destino).then(function (c) { c.put(request, paraCache).catch(function () {}); });
   }
   return response;
 }
@@ -204,12 +260,13 @@ self.addEventListener("fetch", function (e) {
 
   // Navegaciones (documento HTML): red primero, offline.html como respaldo.
   if (req.mode === "navigate") {
+    // Con señal débil no se queda en blanco: a los 5 s abre la copia.
     e.respondWith(
-      fetch(req).then(function (r) { return guardarEnCache(req, r); })
-        .catch(function () {
-          return caches.match(req).then(function (hit) {
-            return hit || caches.match("/offline.html");
-          });
+      redConLimite(req, function (r) { return guardarEnCache(req, r); }, function () { return null; })
+        .then(function (r) {
+          return r || caches.match(req).then(function (hit) {
+            return hit || caches.match("/", { ignoreSearch: true });
+          }).then(function (hit) { return hit || caches.match("/offline.html"); });
         })
     );
     return;
@@ -243,6 +300,8 @@ self.addEventListener("fetch", function (e) {
     var volatil = url.pathname.indexOf("/api/grafico") === 0
       || url.pathname.indexOf("/api/webauthn") === 0
       || url.pathname === "/api/version"
+      || url.pathname.indexOf("/api/sin-senal/") === 0
+      || url.searchParams.has("_ss")
       || url.searchParams.has("t");
     if (volatil) {
       e.respondWith(
@@ -261,19 +320,15 @@ self.addEventListener("fetch", function (e) {
     e.respondWith(
       // Para /api/* se sella la hora de guardado (P1.4b): si luego se sirve de
       // la caché, la UI avisa de la antigüedad de los datos.
-      fetch(req).then(function (r) { return guardarEnCache(req, r, true); })
-        .catch(function () {
-          return caches.match(req).then(function (hit) {
-            if (hit) return hit;
-            if (url.pathname.indexOf("/api/") === 0) {
-              return new Response(JSON.stringify({
-                errores: { red: "Sin conexión y sin copia local." },
-                _offline: true
-              }), { status: 503, headers: { "Content-Type": "application/json" } });
-            }
-            return new Response("", { status: 503 });
-          });
-        })
+      redConLimite(req, function (r) { return guardarEnCache(req, r, true); }, function () {
+        if (url.pathname.indexOf("/api/") === 0) {
+          return new Response(JSON.stringify({
+            errores: { red: "Sin conexión y sin copia local." },
+            _offline: true
+          }), { status: 503, headers: { "Content-Type": "application/json" } });
+        }
+        return new Response("", { status: 503 });
+      })
     );
     return;
   }

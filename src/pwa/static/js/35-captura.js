@@ -19,13 +19,26 @@
   }
   /* "Mis tareas" del operario: arriba de Registrar, que es su pantalla de
      inicio. Se guarda la última lista en el celular para verla sin señal;
-     marcarla hecha (con foto) sí necesita conexión. */
+     marcarla hecha (con foto) sin señal queda guardado y se envía solo. */
   var CLAVE_MIS_TAREAS = "mis_tareas_cache";
   function _leerMisTareas() {
     try { return JSON.parse(localStorage.getItem(CLAVE_MIS_TAREAS) || "null"); } catch (e) { return null; }
   }
+  // Tareas marcadas hechas sin señal (esperando para enviarse).
+  var CLAVE_TAREAS_SIN_SENAL = "tareas_hechas_sin_senal";
+  function _tareasSinSenal() {
+    try { return JSON.parse(localStorage.getItem(CLAVE_TAREAS_SIN_SENAL) || "[]") || []; } catch (e) { return []; }
+  }
+  function marcarTareaHechaSinSenal(id) {
+    var l = _tareasSinSenal();
+    if (l.indexOf(String(id)) === -1) l.push(String(id));
+    try { localStorage.setItem(CLAVE_TAREAS_SIN_SENAL, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ }
+    var box = document.getElementById("mis-tareas-op");
+    if (box) box.innerHTML = htmlMisTareas(_leerMisTareas());
+  }
   function htmlMisTareas(tareas) {
     if (tareas === null) return "";
+    var hechasSinSenal = _tareasSinSenal();
     var h = "<div class='card mis-tareas'>"
       + "<div class='mis-tareas-tit'>" + icon("clipboard", 18) + "<b>Mis tareas</b>"
       + (tareas.length ? "<span class='chip ambar'>" + tareas.length + "</span>" : "<span class='chip verde'>Al día</span>")
@@ -42,8 +55,10 @@
         + (t.creado_por_nombre ? "<small>De " + esc(t.creado_por_nombre) + "</small>" : "")
         + "</div>"
         + "<div class='mis-tareas-msg'>" + esc(t.mensaje || "—") + "</div>"
-        + "<button type='button' class='btn-guardar-manga btn-rec-completar' data-rec-id='" + esc(t.id) + "' data-rec-msg='" + esc(t.mensaje || "") + "' data-rec-asig='" + esc(t.asignado_a || "") + "' data-rec-de='" + esc(t.creado_por_nombre || "") + "'>"
-        + icon("camera", 16) + "Marcar hecha con foto</button>"
+        + (hechasSinSenal.indexOf(String(t.id)) !== -1
+          ? "<span class='chip ambar'>" + icon("save", 12) + "Hecha · se envía al volver la señal</span>"
+          : "<button type='button' class='btn-guardar-manga btn-rec-completar' data-rec-id='" + esc(t.id) + "' data-rec-msg='" + esc(t.mensaje || "") + "' data-rec-asig='" + esc(t.asignado_a || "") + "' data-rec-de='" + esc(t.creado_por_nombre || "") + "'>"
+            + icon("camera", 16) + "Marcar hecha con foto</button>")
         + "</div>";
     });
     return h + "</div>";
@@ -56,6 +71,11 @@
     }).then(function (d) {
       var tareas = (d && d.tareas) || [];
       try { localStorage.setItem(CLAVE_MIS_TAREAS, JSON.stringify(tareas)); } catch (e) { /* sin almacenamiento */ }
+      // Las que ya llegaron al servidor dejan de estar pendientes.
+      if (!(d && d._offline)) {
+        var ids = tareas.map(function (t) { return String(t.id); });
+        try { localStorage.setItem(CLAVE_TAREAS_SIN_SENAL, JSON.stringify(_tareasSinSenal().filter(function (x) { return ids.indexOf(x) !== -1; }))); } catch (e2) { /* noop */ }
+      }
       var box = document.getElementById("mis-tareas-op");
       if (box) box.innerHTML = htmlMisTareas(tareas);
     }).catch(function () { /* sin señal: queda la última lista guardada */ });

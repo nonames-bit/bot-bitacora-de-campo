@@ -14,7 +14,30 @@
     });
   }
 
-  function encolarOffline(tipo, payload, fecha) {
+  function nuevoIdLocal() {
+    return "loc_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
+  }
+
+  // fetch con tiempo máximo: con señal débil una petición puede quedarse
+  // colgada minutos. Pasado el tiempo se rechaza y el registro va a la cola
+  // (el servidor descarta duplicados por id_local, así que si sí alcanzó a
+  // llegar no se guarda dos veces).
+  function fetchConLimite(url, opciones, ms) {
+    opciones = opciones || {};
+    var ctrl = window.AbortController ? new AbortController() : null;
+    if (ctrl) opciones.signal = ctrl.signal;
+    return new Promise(function (resolve, reject) {
+      var reloj = setTimeout(function () {
+        if (ctrl) { try { ctrl.abort(); } catch (e) { /* noop */ } }
+        reject(new Error("La señal está muy débil (sin respuesta)."));
+      }, ms || 15000);
+      fetch(url, opciones).then(function (r) { clearTimeout(reloj); resolve(r); },
+        function (err) { clearTimeout(reloj); reject(err); });
+    });
+  }
+
+  // idLocal: el mismo con que ya se intentó enviar directo (si se intentó).
+  function encolarOffline(tipo, payload, fecha, idLocal) {
     return abrirDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction("outbox", "readwrite");
@@ -23,7 +46,7 @@
           tipo: tipo,
           payload: payload || {},
           fecha: fecha || new Date().toISOString().slice(0, 10),
-          id_local: "loc_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
+          id_local: idLocal || nuevoIdLocal(),
           creado_en: new Date().toISOString()
         };
         var req = store.add(ev);
@@ -36,6 +59,13 @@
     }).catch(function (err) {
       console.warn("Fallo encolar offline:", err);
     });
+  }
+
+  // Acciones que no van por /api/sync (mover un potrero completo, completar
+  // una tarea asignada): se guardan tal cual y al volver la señal se envían
+  // a su misma dirección. "desc" es lo que se le muestra a la persona.
+  function encolarPeticion(url, cuerpo, desc) {
+    return encolarOffline("__post", { url: url, cuerpo: cuerpo || {}, desc: desc || "" });
   }
 
   function obtenerColaOffline() {
@@ -85,7 +115,85 @@
     });
   }
 
+  // Envío de la cola: de a pocos (máx. 10 registros o ~1,5 MB por envío,
+  // porque las fotos pesan) para que con señal débil no se caiga todo el
+  // paquete. Lo que el servidor confirma sale de la cola; si la red falla,
+  // se para y se reintenta en el siguiente minuto.
+  var _sincronizando = false;
+  var LOTE_MAX = 10, LOTE_BYTES = 1500000;
+
+  function _lotesSync(eventos) {
+    var lotes = [], actual = [], bytes = 0;
+    eventos.forEach(function (ev) {
+      var tam = 0;
+      try { tam = JSON.stringify(ev).length; } catch (e) { tam = 0; }
+      if (actual.length && (actual.length >= LOTE_MAX || bytes + tam > LOTE_BYTES)) {
+        lotes.push(actual); actual = []; bytes = 0;
+      }
+      actual.push(ev); bytes += tam;
+    });
+    if (actual.length) lotes.push(actual);
+    return lotes;
+  }
+
+  function _enviarLote(lote, total) {
+    return fetchConLimite("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventos: lote })
+    }, 60000).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (res) {
+      // Solo se borran de la cola local los eventos que el servidor
+      // confirmó explícitamente (ids_ok, correlacionado por id_local) --
+      // antes se borraba TODA la cola con un simple HTTP 200, aunque un
+      // evento individual hubiera fallado (ej. tag inexistente): ese
+      // evento desaparecía de la cola sin haberse guardado, una pérdida
+      // de datos de campo silenciosa (peor aún en la sincronización
+      // automática en segundo plano, sin aviso visible).
+      var okSet = {};
+      (res.ids_ok || []).forEach(function (idl) { okSet[idl] = true; });
+      var idsBorrar = lote.filter(function (x) { return okSet[x.id_local]; }).map(function (x) { return x.id; });
+      total.procesados += res.procesados || 0;
+      total.en_revision += res.en_revision || 0;
+      total.pendientes += lote.length - idsBorrar.length;
+      (res.errores || []).forEach(function (e) { total.errores.push(e); });
+      return eliminarDeColaOffline(idsBorrar);
+    });
+  }
+
+  // Una acción guardada con encolarPeticion. 2xx: hecha. 4xx (la tarea ya
+  // estaba hecha, el potrero no existe...): reintentar no la arregla, sale
+  // de la cola con el aviso. 401 (sesión vencida), 429 y 5xx: se reintenta.
+  function _enviarPeticion(item, total) {
+    var p = item.payload || {};
+    return fetchConLimite(p.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(p.cuerpo || {})
+    }, 60000).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) {
+        if (r.status === 401 || r.status === 429 || r.status >= 500) {
+          total.pendientes++;
+          return;
+        }
+        if (r.ok && b.ok !== false) {
+          total.procesados++;
+          if (b.en_revision) total.en_revision++;
+        } else {
+          total.errores.push((p.desc ? p.desc + ": " : "") + (b.error || ("no se pudo (HTTP " + r.status + ")")));
+        }
+        return eliminarDeColaOffline([item.id]);
+      });
+    });
+  }
+
   function sincronizarColaOffline(mostrarAviso) {
+    if (_sincronizando) {
+      if (mostrarAviso) mostrarToast("Ya se están enviando los pendientes…", "ambar");
+      return;
+    }
     obtenerColaOffline().then(function (lista) {
       if (!lista || !lista.length) {
         if (mostrarAviso) alert("No hay eventos pendientes por sincronizar en la cola local.");
@@ -95,53 +203,71 @@
         if (mostrarAviso) alert("Sin conexión a internet. Los " + lista.length + " eventos se sincronizarán al recuperar la señal.");
         return;
       }
+      _sincronizando = true;
       var btnSync = document.getElementById("btn-sync");
       if (btnSync) btnSync.classList.add("girando");
       var menuBtnSync = document.getElementById("menu-btn-sync");
       if (menuBtnSync) menuBtnSync.classList.add("girando");
 
-      fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventos: lista })
-      }).then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      }).then(function (res) {
+      var eventos = lista.filter(function (x) { return x.tipo !== "__post"; });
+      var peticiones = lista.filter(function (x) { return x.tipo === "__post"; });
+      var pasos = _lotesSync(eventos).map(function (lote) { return function (t) { return _enviarLote(lote, t); }; })
+        .concat(peticiones.map(function (it) { return function (t) { return _enviarPeticion(it, t); }; }));
+      var total = { procesados: 0, en_revision: 0, pendientes: 0, errores: [], fallo: null };
+      var i = 0;
+      function siguiente() {
+        if (i >= pasos.length) return Promise.resolve();
+        var paso = pasos[i++];
+        return paso(total).then(siguiente);
+      }
+      siguiente().catch(function (err) {
+        // Se cayó la red a mitad: lo que no alcanzó a salir sigue en la cola.
+        total.fallo = err;
+      }).then(function () {
+        _sincronizando = false;
         if (btnSync) btnSync.classList.remove("girando");
         if (menuBtnSync) menuBtnSync.classList.remove("girando");
-
-        // Solo se borran de la cola local los eventos que el servidor
-        // confirmó explícitamente (ids_ok, correlacionado por id_local) --
-        // antes se borraba TODA la cola con un simple HTTP 200, aunque un
-        // evento individual hubiera fallado (ej. tag inexistente): ese
-        // evento desaparecía de la cola sin haberse guardado, una pérdida
-        // de datos de campo silenciosa (peor aún en la sincronización
-        // automática en segundo plano, sin aviso visible).
-        var okSet = {};
-        (res.ids_ok || []).forEach(function (idl) { okSet[idl] = true; });
-        var idsBorrar = lista.filter(function (x) { return okSet[x.id_local]; })
-          .map(function (x) { return x.id; });
-        var pendientes = lista.length - idsBorrar.length;
-        eliminarDeColaOffline(idsBorrar).then(function () {
-          if (mostrarAviso) {
-            var msg = "Sincronizados " + (res.procesados || 0) + " eventos con éxito.";
-            if (res.en_revision > 0) msg += "\n" + res.en_revision + " quedaron por revisar: se registran cuando el administrador los apruebe.";
-            if (pendientes > 0) msg += "\n" + pendientes + " evento(s) no se pudieron guardar y siguen en la cola local.";
-            if (res.errores && res.errores.length) {
-              msg += "\nAvisos: " + res.errores.join("; ");
-            }
-            alert(msg);
-          } else if (pendientes > 0) {
-            console.warn("Sincronización en segundo plano: " + pendientes + " evento(s) siguen en cola.", res.errores);
+        return obtenerColaOffline();
+      }).then(function (resto) {
+        var quedan = (resto || []).length;
+        if (mostrarAviso) {
+          var msg = total.procesados ? "Sincronizados " + total.procesados + " eventos con éxito." : "";
+          if (total.en_revision > 0) msg += "\n" + total.en_revision + " quedaron por revisar: se registran cuando el administrador los apruebe.";
+          if (total.fallo) msg += "\nLa señal se cortó a mitad del envío. Quedan " + quedan + " por enviar; se reintenta solo cada minuto.";
+          else if (quedan > 0) msg += "\n" + quedan + " evento(s) no se pudieron guardar y siguen en la cola local.";
+          if (total.errores.length) msg += "\nAvisos: " + total.errores.join("; ");
+          alert(msg.replace(/^\n/, "") || "No se pudo enviar. Se reintenta solo cada minuto.");
+        } else {
+          if (total.procesados > 0) mostrarToast("Se enviaron " + total.procesados + " registro(s) guardados sin señal", "verde");
+          // Lo que el servidor rechazó (potrero que no existe, tarea ya
+          // hecha...) no se reintenta: se avisa para que no pase callado.
+          if (total.errores.length) {
+            console.warn("Sincronización en segundo plano:", total.errores);
+            setTimeout(function () {
+              mostrarToast("No se pudo guardar: " + total.errores.join("; ").slice(0, 160), "rojo");
+            }, total.procesados > 0 ? 3500 : 0);
           }
+        }
+        if (total.procesados > 0) {
           actualizarBadges();
           if (actual !== "manga" && actual !== "captura") cargar(false);
-        });
-      }).catch(function (err) {
-        if (mostrarAviso) alert("Error al sincronizar con el servidor: " + err.message);
+        }
       });
     });
+  }
+
+  // Reintento automático: cada minuto, al abrir la app y al volver a ella,
+  // mientras haya pendientes. Antes solo se enviaban cuando el celular
+  // pasaba de "sin red" a "con red"; con señal que va y viene eso casi no
+  // pasa y los registros se quedaban en el celular.
+  function iniciarEnvioAutomatico() {
+    function intentar() {
+      if (document.hidden || navigator.onLine === false || _sincronizando) return;
+      obtenerColaOffline().then(function (l) { if (l.length) sincronizarColaOffline(false); });
+    }
+    setTimeout(intentar, 4000);
+    setInterval(intentar, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(intentar, 1500); });
   }
 
   function setupSyncOffline() {

@@ -4169,6 +4169,8 @@ textarea.ronda-campo { resize: vertical; min-height: 64px; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* "Para usar sin señal": fecha y cantidades en dos líneas, sin cortar. */
+#menu-sinsenal-estado { white-space: normal; }
 .sync-accion-btn {
   background: var(--verde-marca);
   color: #fff;

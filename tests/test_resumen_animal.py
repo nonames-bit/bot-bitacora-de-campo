@@ -94,3 +94,32 @@ def test_endpoint_resumen(tmp_path):
     assert r.get_json()["existe"] is True
     r2 = c.get("/api/animal/9999/resumen")
     assert r2.get_json() == {"existe": False, "tag": "9999"}
+
+
+def test_endpoint_resumenes_sin_senal_solo_activos(tmp_path):
+    """Todos los resúmenes de una vez para guardarlos en el celular: solo el
+    hato activo (los vendidos/muertos no son inventario presente)."""
+    from src.pwa.app import crear_app
+
+    ruta = str(tmp_path / "s.db")
+    d = Database(ruta).create_tables()
+    d.registrar_animal("A1", sexo="Hembra", estado="ACTIVO", fecha_nacimiento=_d(-1500))
+    d.registrar_animal("A2", sexo="Macho", estado="ACTIVO", fecha_nacimiento=_d(-200))
+    d.registrar_animal("V9", sexo="Hembra", estado="ACTIVO", fecha_nacimiento=_d(-1500))
+    d.registrar_venta("V9", fecha=_d(-2), comprador="X", precio=1)
+    d.registrar_animal("N0", sexo="Hembra", fecha_nacimiento=_d(-900))
+    d.execute("UPDATE animales SET estado = NULL WHERE tag = 'N0'")
+    d.close()
+    app = crear_app(ruta, password="clave-de-prueba")
+    if app is None:
+        pytest.skip("Flask no instalado")
+    c = app.test_client()
+    assert c.get("/api/sin-senal/resumenes").status_code in (302, 401)
+    c.post("/login", data={"password": "clave-de-prueba"})
+    r = c.get("/api/sin-senal/resumenes")
+    assert r.status_code == 200
+    datos = r.get_json()
+    assert datos["ok"] is True
+    tags = sorted(a["tag"] for a in datos["animales"])
+    assert tags == ["A1", "A2"]
+    assert all(a["existe"] and a["estado"] == "ACTIVO" for a in datos["animales"])

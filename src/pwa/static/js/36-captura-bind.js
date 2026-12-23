@@ -1595,11 +1595,25 @@
         return;
       }
       if (!window.confirm("¿Mover TODOS los animales activos de \"" + origen + "\" a \"" + destino + "\"?")) return;
+      var cuerpoMasivo = { potrero_origen: origen, potrero_destino: destino, motivo: motivo, fecha: fecha };
+      // Sin señal (o si la señal no alcanza): queda guardado y se mueve el
+      // lote cuando vuelva la señal, con la fecha de hoy.
+      function guardarMasivoSinSenal() {
+        encolarPeticion("/api/traslado/masivo", cuerpoMasivo, "Mover " + origen + " a " + destino).then(function () {
+          if (feed) feed.innerHTML = "<div class='chip ambar' style='font-size:14px; padding:8px 12px; white-space:normal; max-width:100%;'>" + icon("save", 14)
+            + "Guardado sin señal: los animales de " + esc(origen) + " pasan a " + esc(destino) + " cuando vuelva la señal.</div>";
+          mostrarToast("Guardado sin señal, se envía al volver la señal", "ambar");
+          var formEl0 = document.getElementById("form-captura");
+          if (formEl0) formEl0.reset();
+          refrescarCamposCap();
+        });
+      }
+      if (navigator.onLine === false) { guardarMasivoSinSenal(); return; }
       if (feed) feed.innerHTML = "<div class='chip ambar' style='font-size:14px; padding:8px 12px;'>" + icon("hourglass", 14) + "Moviendo animales...</div>";
-      fetch("/api/traslado/masivo", {
+      fetchConLimite("/api/traslado/masivo", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ potrero_origen: origen, potrero_destino: destino, motivo: motivo, fecha: fecha }),
-      }).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
+        body: JSON.stringify(cuerpoMasivo),
+      }, 15000).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
         .then(function (res) {
           if (res.status >= 200 && res.status < 300 && res.body.ok) {
             enviarTelemetriaSilenciosa("captura_traslado_masivo");
@@ -1618,9 +1632,7 @@
           } else if (feed) {
             feed.innerHTML = "<div class='chip rojo' style='font-size:14px; padding:8px 12px;'>" + icon("xCircle", 14) + esc((res.body && res.body.error) || "No se pudo mover el lote.") + "</div>";
           }
-        }).catch(function (err) {
-          if (feed) feed.innerHTML = "<div class='chip rojo' style='font-size:14px; padding:8px 12px;'>" + icon("xCircle", 14) + esc(err && err.message || err) + "</div>";
-        });
+        }).catch(function () { guardarMasivoSinSenal(); });
     }
 
     refrescarCamposCap();
@@ -1886,9 +1898,9 @@
           enviarTelemetriaSilenciosa("captura_" + _tipoCapturaActual);
           var fotoTxt = payload.foto_base64 ? " " + icon("camera", 14) + "(con foto adjunta)" : "";
           if (feed) {
-            feed.innerHTML = "<div class='chip " + (online ? "verde" : "ambar") + "' style='font-size:14px; padding:8px 12px;'>"
+            feed.innerHTML = "<div class='chip " + (online ? "verde" : "ambar") + "' style='font-size:14px; padding:8px 12px; white-space:normal; max-width:100%;'>"
               + (enRevision ? "Enviado. Queda por revisar: se registra cuando el administrador lo apruebe."
-                : online ? icon("checkCircle", 14) + "Evento" + fotoTxt + " registrado en el servidor." : icon("save", 14) + "Evento" + fotoTxt + " guardado en cola local offline (se enviará al volver la señal).") + "</div>";
+                : online ? icon("checkCircle", 14) + "Evento" + fotoTxt + " registrado en el servidor." : icon("save", 14) + "Guardado en el celular" + fotoTxt + ". Se envía solo cuando vuelva la señal.") + "</div>";
             if (!enRevision && _tipoCapturaActual === "parto" && (!payload.tipo_evento || payload.tipo_evento === "PARTO" || payload.tipo_evento === "GEMELAR")
                 && !(payload.tipo_evento === "PARTO" && payload.estado_cria === "MUERTO")) {
               var vMadre = payload.vaca_tag || "";
@@ -1940,25 +1952,30 @@
         }
 
         function enviarRegistro() {
+          // Mismo id_local en el envío directo y en la cola: si la señal
+          // débil cortó la respuesta pero el registro sí llegó, el servidor
+          // no lo guarda dos veces al reenviarlo.
+          var idLocal = nuevoIdLocal();
           if (navigator.onLine === false) {
-            encolarOffline(tipoEnvio, payload, fecha).then(function () {
+            encolarOffline(tipoEnvio, payload, fecha, idLocal).then(function () {
               mostrarExito(false);
             });
             return;
           }
 
-          fetch("/api/sync", {
+          if (feed) feed.innerHTML = "<div class='chip ambar' style='font-size:14px; padding:8px 12px;'>" + icon("hourglass", 14) + "Guardando…</div>";
+          fetchConLimite("/api/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ eventos: [{ tipo: tipoEnvio, payload: payload, fecha: fecha }] })
-          }).then(function (r) { return r.json(); })
+            body: JSON.stringify({ eventos: [{ tipo: tipoEnvio, payload: payload, fecha: fecha, id_local: idLocal }] })
+          }, payload.foto_base64 ? 25000 : 12000).then(function (r) { return r.json(); })
             .then(function (res) {
               if (res.ok && res.procesados > 0) mostrarExito(true, res.en_revision > 0);
               else {
-                encolarOffline(tipoEnvio, payload, fecha).then(function () { mostrarExito(false); });
+                encolarOffline(tipoEnvio, payload, fecha, idLocal).then(function () { mostrarExito(false); });
               }
             }).catch(function () {
-              encolarOffline(tipoEnvio, payload, fecha).then(function () { mostrarExito(false); });
+              encolarOffline(tipoEnvio, payload, fecha, idLocal).then(function () { mostrarExito(false); });
             });
         }
 
