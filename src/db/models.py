@@ -40,7 +40,11 @@ CREATE TABLE IF NOT EXISTS animales (
     notas TEXT,
     hierro TEXT,
     chip TEXT,
-    color TEXT
+    color TEXT,
+    para_descarte INTEGER DEFAULT 0,
+    descarte_motivo TEXT,
+    descarte_fecha TEXT,
+    cuartos_funcionales INTEGER
 );
 
 -- tipo_evento: PARTO | GEMELAR | ABORTO | REABSORCION | MOMIFICACION |

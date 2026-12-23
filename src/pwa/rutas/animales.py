@@ -61,6 +61,15 @@ def registrar(app, ctx, h):
         v = str(v).strip()
         return v or None
 
+    def _aplicar_descarte_cuartos(db_a, tag, datos):
+        """Marca de descarte y cuartos funcionales: solo se tocan si vienen
+        en el JSON (así un cliente viejo que no los manda no los borra)."""
+        if "para_descarte" in datos:
+            db_a.marcar_descarte(tag, bool(datos.get("para_descarte")),
+                                 motivo=datos.get("descarte_motivo"))
+        if "cuartos_funcionales" in datos:
+            db_a.fijar_cuartos(tag, datos.get("cuartos_funcionales"))
+
     @app.post("/api/animal")
     def api_animal_crear():
         """Crea un animal nuevo (datos maestros: identidad y genealogía) sin
@@ -85,7 +94,10 @@ def registrar(app, ctx, h):
                 notas=_campo_texto(datos, "notas"), hierro=_campo_texto(datos, "hierro"),
                 chip=_campo_texto(datos, "chip"), color=_campo_texto(datos, "color"),
             )
+            _aplicar_descarte_cuartos(db_a, tag, datos)
             return jsonify({"ok": True, "tag": tag})
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
         except Exception as e:
             logger.exception("Error al crear animal %s: %s", tag, e)
             return _error_interno(500)
@@ -118,7 +130,10 @@ def registrar(app, ctx, h):
                 notas=_campo_texto(datos, "notas"), hierro=_campo_texto(datos, "hierro"),
                 chip=_campo_texto(datos, "chip"), color=_campo_texto(datos, "color"),
             )
+            _aplicar_descarte_cuartos(db_a, tag, datos)
             return jsonify({"ok": True, "tag": tag})
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
         except Exception as e:
             logger.exception("Error al editar animal %s: %s", tag, e)
             return _error_interno(500)
