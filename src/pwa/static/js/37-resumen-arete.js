@@ -109,6 +109,8 @@
     if (r.repro) chips += _chipResumen(r.repro);
     if (r.en_retiro) chips += "<span class='chip rojo'>En retiro</span>";
     if (r.huerfana_de) chips += "<span class='chip ambar'>Huérfana</span>";
+    if (r.para_descarte) chips += "<span class='chip rojo'>Para descarte</span>";
+    if (r.cuartos != null && Number(r.cuartos) < 4) chips += "<span class='chip ambar'>" + esc(r.cuartos) + (Number(r.cuartos) === 1 ? " cuarto" : " cuartos") + "</span>";
     return _fotoMini(r)
       + "<span class='ra-texto'><b class='ra-tag'>" + esc(r.tag) + (r.nombre ? " · " + esc(r.nombre) : "") + "</b>"
       + (edad ? " <span class='ra-suave'>· " + esc(edad) + "</span>" : "")
@@ -135,6 +137,8 @@
     if (r.ultimo_parto) det += _filaDet("Último parto", esc(fechaCorta(r.ultimo_parto)));
     if (r.cria_al_pie) det += _filaDet("Cría al pie", _saltoAnimal(r.cria_al_pie));
     if (r.madre) det += _filaDet("Madre", _saltoAnimal(r.madre) + (r.huerfana_de ? " <span class='ra-suave'>(murió)</span>" : ""));
+    if (r.cuartos != null) det += _filaDet("Ubre", esc(Number(r.cuartos) === 4 ? "Los 4 cuartos funcionan" : r.cuartos + " de 4 cuartos funcionan"));
+    if (r.para_descarte) det += _filaDet("Descarte", "<span style='color:var(--color-rojo-txt);'>Va para descarte" + (r.descarte_motivo ? ": " + esc(r.descarte_motivo) : "") + "</span>");
     if (r.en_retiro) det += _filaDet("Retiro", "<span style='color:var(--color-rojo-txt);'>Tiene retiro de leche o carne vigente</span>");
     if (guardadoEl) det += "<div class='ra-suave' style='margin-top:4px;'>Sin señal: datos guardados " + esc(guardadoEl) + ".</div>";
     return det;

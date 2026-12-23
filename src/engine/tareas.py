@@ -185,6 +185,7 @@ def _cargar(db: Database) -> dict[str, Any]:
     animales = _filas_dict(db.query(f"""
         WITH {ULT_TRASLADO_CTE}
         SELECT a.id_animal, a.tag, a.nombre, a.sexo, a.fecha_nacimiento, a.hierro, a.notas,
+               a.para_descarte, a.descarte_motivo, a.cuartos_funcionales,
                a.madre_id, m.tag AS madre, m.estado AS madre_estado, pt.nombre AS potrero
         FROM animales a
         LEFT JOIN animales m ON m.id_animal = a.madre_id
@@ -413,16 +414,22 @@ def _sanidad_leche_carne(out: dict, datos: dict, info: dict, hoy: date) -> None:
                                              "fecha": pes[0][0].isoformat()})
         if _es_macho(a["sexo"]) and not a["reproductor"] and a["peso"] is not None and a["peso"] >= PESO_VENTA_KG:
             out["venta"].append({**a["base"], "peso_kg": a["peso"], "edad_dias": a["edad"]})
-        if _es_hembra(a["sexo"]):
+        marcado = bool(a.get("para_descarte"))
+        if marcado or _es_hembra(a["sexo"]):
             motivos = []
-            if a["edad"] is not None and a["edad"] > EDAD_DESCARTE_DIAS:
+            if marcado:  # marcado a mano en la ficha (Editar → Va para descarte)
+                motivos.append("Marcado para descarte" + (f": {a['descarte_motivo']}" if a.get("descarte_motivo") else ""))
+            cuartos = a.get("cuartos_funcionales")
+            if _es_hembra(a["sexo"]) and cuartos is not None and cuartos < 3:
+                motivos.append(f"{cuartos} {'cuarto' if cuartos == 1 else 'cuartos'} de ubre")
+            if _es_hembra(a["sexo"]) and a["edad"] is not None and a["edad"] > EDAD_DESCARTE_DIAS:
                 motivos.append(f"{a['edad'] // 365} años")
             if a.get("repetidora"):
                 motivos.append("repetidora")
             if a.get("estado_repro") in ("ABIERTA", "PARIDA") and a.get("posparto") and a["posparto"] > DIAS_SIN_PARTO_DESCARTE:
                 motivos.append(f"sin parto hace {a['posparto'] // 30} meses")
             if motivos:
-                out["descarte"].append({**a["base"], "motivo": " · ".join(motivos)})
+                out["descarte"].append({**a["base"], "motivo": " · ".join(motivos), "marcado": marcado})
 
 
 DIAS_TORO_MONTA = 60
@@ -527,6 +534,7 @@ def datos_tareas(db: Database, hoy: Optional[date] = None, usar_cache: bool = Fa
         out.setdefault("errores", {})["control_leche"] = str(e)
 
     out["palpar"].sort(key=lambda x: -x["dias"])
+    out["descarte"].sort(key=lambda x: not x.get("marcado"))  # los marcados a mano primero
     out["secar"].sort(key=lambda x: (x["dias_para_parto"] is None, x["dias_para_parto"] or 0))
     out["servir"].sort(key=lambda x: -(x["dias_abiertos"] or 0))
     out["partos"].sort(key=lambda x: x["en_dias"])

@@ -60,6 +60,9 @@ def resumen_animal(db, tag: str) -> dict[str, Any]:
         "madre": (f.get("madre") or {}).get("tag") if isinstance(f.get("madre"), dict) else None,
         "foto": None,
         "baja": None,
+        "para_descarte": bool(f.get("para_descarte")),
+        "descarte_motivo": f.get("descarte_motivo"),
+        "cuartos": f.get("cuartos_funcionales"),
     }
     er = f.get("estado_reproductivo") or {}
     if isinstance(er, dict) and er.get("codigo") not in _REPRO_SIN_INTERES:
@@ -79,6 +82,7 @@ def resumen_animal(db, tag: str) -> dict[str, Any]:
         fecha = (f.get("muerte") or {}).get("fecha") if estado == "MUERTO" else (f.get("venta") or {}).get("fecha")
         out["baja"] = {"estado": estado, "fecha": fecha}
         out["en_retiro"] = False
+        out["para_descarte"] = False
     elif estado == "ACTIVO":
         try:
             cria = db.cria_activa_de_madre(out["tag"])

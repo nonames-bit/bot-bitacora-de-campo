@@ -238,7 +238,7 @@
       modal.addEventListener("click", function (e) { if (e.target === modal) modal.style.display = "none"; });
     }
 
-    fetch("/api/eventos/recientes?limite=35")
+    fetch("/api/eventos/recientes?limite=50")
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.ok || !d.eventos || !d.eventos.length) {
@@ -585,6 +585,25 @@
       + campo("an-hierro", "Hierro / Marca a fuego", val(f && f.hierro), " placeholder='ej. JA'")
       + campo("an-chip", "Chip / RFID", val(f && f.chip), " placeholder='ej. 985...'")
       + campo("an-color", "Color / Pelo", val(f && f.color), " placeholder='ej. Negro'")
+      // Cuartos de la ubre que funcionan (solo hembras) y marca de descarte (Jaime, 2026-12-23).
+      + "<label id='an-cuartos-wrap' style='display:" + (sexoDef === "Macho" ? "none" : "block") + "; font-size:12.5px; font-weight:600;'>Cuartos de la ubre que funcionan"
+      + "<select id='an-cuartos' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); font-weight:400; margin-top:2px;'>"
+      + "<option value=''>— Sin anotar</option>"
+      + [4, 3, 2, 1].map(function (n) {
+          return "<option value='" + n + "'" + (f && Number(f.cuartos_funcionales) === n ? " selected" : "") + ">"
+            + (n === 4 ? "Los 4 cuartos" : n + (n === 1 ? " cuarto" : " cuartos")) + "</option>";
+        }).join("")
+      + "</select></label>"
+      + "<div style='padding:8px 12px; background:var(--color-ambar-bg); border-radius:6px; border:1px solid var(--borde);'>"
+      + "<label style='display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; cursor:pointer; margin:0;'>"
+      + "<input type='checkbox' id='an-descarte'" + (f && f.para_descarte ? " checked" : "") + " style='width:18px; height:18px;'> "
+      + icon("ban", 14) + "Va para descarte</label>"
+      + "<div id='an-descarte-motivo-wrap' style='display:" + (f && f.para_descarte ? "block" : "none") + "; margin-top:6px;'>"
+      + "<input id='an-descarte-motivo' value='" + val(f && f.descarte_motivo) + "' placeholder='Motivo (opcional), ej. mastitis, vieja, no queda preñada' list='dl-motivos-descarte'"
+      + " style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); font-weight:400;'>"
+      + "<datalist id='dl-motivos-descarte'><option value='Cuartos perdidos'><option value='Mastitis repetida'><option value='Vieja'><option value='No queda preñada'><option value='Poca leche'><option value='Patas / cojera'><option value='Mal temperamento'></datalist>"
+      + "<div style='font-size:11.5px; color:var(--texto-suave); margin-top:4px;'>Sigue en la finca y en el inventario; sale de la lista cuando se registre la venta o la baja.</div>"
+      + "</div></div>"
       + "<label style='display:block; font-size:12.5px; font-weight:600;'>Notas<textarea id='an-notas' rows='2' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); font-weight:400; margin-top:2px; font-family:inherit;'>" + val(f && f.notas) + "</textarea></label>"
       + "<p id='animal-form-error' class='aviso' style='display:none;'></p>"
       + "<button type='submit' class='tema-btn' style='padding:10px; background:var(--verde-marca); color:#fff; font-weight:700; border:none; border-radius:6px; cursor:pointer;'>" + icon("save", 15) + (esEdicion ? "Guardar Cambios" : "Crear Animal") + "</button>"
@@ -600,9 +619,18 @@
     if (btnCerrar) btnCerrar.addEventListener("click", cerrarModal);
     var selSexo = document.getElementById("an-sexo");
     var wrapToro = document.getElementById("an-toro-wrap");
+    var wrapCuartos = document.getElementById("an-cuartos-wrap");
     if (selSexo && wrapToro) {
       selSexo.addEventListener("change", function () {
         wrapToro.style.display = selSexo.value === "Macho" ? "block" : "none";
+        if (wrapCuartos) wrapCuartos.style.display = selSexo.value === "Macho" ? "none" : "block";
+      });
+    }
+    var chkDescarte = document.getElementById("an-descarte");
+    var wrapMotivo = document.getElementById("an-descarte-motivo-wrap");
+    if (chkDescarte && wrapMotivo) {
+      chkDescarte.addEventListener("change", function () {
+        wrapMotivo.style.display = chkDescarte.checked ? "block" : "none";
       });
     }
     var btnIrRect = document.getElementById("btn-ir-rectificar");
@@ -643,6 +671,9 @@
         potrero: q("#an-potrero").value, hierro: q("#an-hierro").value,
         chip: q("#an-chip").value, color: q("#an-color").value,
         notas: notasVal,
+        para_descarte: !!(q("#an-descarte") && q("#an-descarte").checked),
+        descarte_motivo: (q("#an-descarte-motivo") && q("#an-descarte-motivo").value) || "",
+        cuartos_funcionales: (q("#an-sexo").value === "Macho") ? "" : ((q("#an-cuartos") && q("#an-cuartos").value) || ""),
       };
       if (!esEdicion) payload.tag = tag;
       var errorEl = document.getElementById("animal-form-error");

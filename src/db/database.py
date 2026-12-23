@@ -256,6 +256,14 @@ class Database:
                     self.conn.execute("ALTER TABLE animales ADD COLUMN chip TEXT")
                 if "color" not in cols_a:
                     self.conn.execute("ALTER TABLE animales ADD COLUMN color TEXT")
+                # Marca "va para descarte" (sigue ACTIVO en la finca) y cuartos
+                # de la ubre que funcionan (1-4; NULL = sin anotar). Jaime 2026-12-23.
+                for col_name, col_type in [("para_descarte", "INTEGER DEFAULT 0"),
+                                           ("descarte_motivo", "TEXT"),
+                                           ("descarte_fecha", "TEXT"),
+                                           ("cuartos_funcionales", "INTEGER")]:
+                    if col_name not in cols_a:
+                        self.conn.execute(f"ALTER TABLE animales ADD COLUMN {col_name} {col_type}")
             if "fotos" in tablas:
                 cols_f = {r[1] for r in self.conn.execute("PRAGMA table_info(fotos)").fetchall()}
                 if "ocr_text" not in cols_f:
@@ -911,6 +919,41 @@ class Database:
                 )
             return existente
         return self.insert("animales", {"tag": tag_str, **campos})
+
+    def marcar_descarte(self, tag, para_descarte: bool, motivo=None, fecha=None) -> None:
+        """Marca o quita "va para descarte". El animal sigue ACTIVO: es solo un
+        aviso para venderlo/sacarlo más adelante (la salida real es Venta/Baja).
+        Al marcar se guarda la fecha (hoy si no viene); al quitar se borran
+        motivo y fecha."""
+        aid = self.animal_id(str(tag).strip())
+        if aid is None:
+            raise ValueError(f"No existe el animal {tag}")
+        if para_descarte:
+            previo = self.query_one(
+                "SELECT para_descarte, descarte_fecha FROM animales WHERE id_animal = ?", (aid,))
+            if not fecha:
+                fecha = (previo["descarte_fecha"] if previo and previo["para_descarte"] and previo["descarte_fecha"]
+                         else date.today().isoformat())
+            motivo = (str(motivo).strip() or None) if motivo is not None else None
+            self.execute(
+                "UPDATE animales SET para_descarte = 1, descarte_motivo = ?, descarte_fecha = ? WHERE id_animal = ?",
+                (motivo, iso(fecha), aid))
+        else:
+            self.execute(
+                "UPDATE animales SET para_descarte = 0, descarte_motivo = NULL, descarte_fecha = NULL WHERE id_animal = ?",
+                (aid,))
+
+    def fijar_cuartos(self, tag, cuartos) -> None:
+        """Cuartos de la ubre que funcionan (1-4). None/'' = sin anotar."""
+        aid = self.animal_id(str(tag).strip())
+        if aid is None:
+            raise ValueError(f"No existe el animal {tag}")
+        valor = None
+        if cuartos not in (None, ""):
+            valor = int(cuartos)
+            if valor < 1 or valor > 4:
+                raise ValueError("Los cuartos deben ser 1, 2, 3 o 4")
+        self.execute("UPDATE animales SET cuartos_funcionales = ? WHERE id_animal = ?", (valor, aid))
 
     # ------------------------------------------------------------------ #
     # Composición genética, multi-raza y cruces absorbentes

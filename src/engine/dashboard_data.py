@@ -82,6 +82,7 @@ FREQ_PESAJE_ADULTO_DIAS = 90   # frecuencia para adultos (>18 m)
 PRUEBA_COMPORTAMIENTO_DIAS = 90    # rango default de la prueba (ranking GMD)
 VENTANA_DESTETES_MESES = 12        # destetes del reporte "Destete/Índice"
 DIAS_PROYECCION_CELO = 21          # ciclo estral bovino
+LIMITE_EVENTOS_TABLERO = 50        # "Últimos eventos de la finca" en el Tablero
 VENTANA_CELO_DIAS = 3              # ±3 días alrededor del celo proyectado
 DIAS_TORO_EN_SERVICIO = 60         # toro con monta natural en últimos N días
 TOLERANCIA_PARTO_FEP_DIAS = 15     # parto en [FEP-15, hoy] cubre la FEP
@@ -416,6 +417,285 @@ def _filas_dict(filas) -> list[dict]:
     return [dict(r) for r in (filas or [])]
 
 
+# Feed de "Últimos eventos de la finca" (Tablero) y buscador de eventos.
+# Tipos que se pueden filtrar desde la app: cada grupo junta los tipos
+# de evento que el ganadero piensa como uno solo (p. ej. "Partos" = parto
+# normal y gemelar).
+GRUPOS_EVENTOS = {
+    "PARTO": ("PARTO", "GEMELAR"),
+    "PERDIDA": ("ABORTO", "REABSORCION", "MOMIFICACION", "MACERACION", "MUERTE_FETAL"),
+    "MUERTE": ("MUERTE",),
+    "VENTA": ("VENTA",),
+    "COMPRA": ("COMPRA",),
+    "DESCARTE": ("DESCARTE",),
+    "TRASLADO": ("TRASLADO",),
+    "DESTETE": ("DESTETE",),
+    "SECADO": ("SECADO",),
+    "PESAJE": ("PESAJE",),
+    "TRATAMIENTO": ("TRATAMIENTO",),
+    "SERVICIO": ("SERVICIO",),
+    "ORDENO": ("PAUSA_ORDENO", "REANUDAR_ORDENO"),
+}
+
+_SQL_EVENTOS_UNION = """
+            SELECT COALESCE(p.tipo_evento, 'PARTO') AS tipo,
+                   p.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   COALESCE(c.tag, '') AS detalle_tag,
+                   'Cría' AS detalle_label,
+                   CASE COALESCE(p.tipo_evento, 'PARTO')
+                       WHEN 'GEMELAR' THEN 'Parto gemelar'
+                       WHEN 'ABORTO' THEN 'Aborto registrado'
+                       WHEN 'REABSORCION' THEN 'Reabsorción embrionaria'
+                       WHEN 'MOMIFICACION' THEN 'Momificación fetal'
+                       WHEN 'MACERACION' THEN 'Maceración fetal'
+                       WHEN 'MUERTE_FETAL' THEN 'Muerte fetal'
+                       WHEN 'PARTO' THEN CASE WHEN p.sexo_cria IS NOT NULL THEN 'Cría ' || p.sexo_cria ELSE 'Parto registrado' END
+                       ELSE 'Parto registrado'
+                   END ||
+                   CASE WHEN p.peso_nacimiento IS NOT NULL THEN ' (' || ROUND(p.peso_nacimiento, 1) || ' kg)' ELSE '' END AS descripcion,
+                   COALESCE(p.notas, p.estado_cria, '') AS notas, p.id AS id
+            FROM partos p
+            JOIN animales a ON a.id_animal = p.vaca_id
+            LEFT JOIN animales c ON c.id_animal = p.id_cria
+
+            UNION ALL
+
+            SELECT 'MUERTE' AS tipo, m.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   COALESCE(m.causa_presunta, 'Muerte registrada') AS descripcion,
+                   COALESCE(m.notas, '') AS notas, m.id AS id
+            FROM muertes m
+            JOIN animales a ON a.id_animal = m.animal_id
+
+            UNION ALL
+
+            SELECT COALESCE(mo.tipo_movimiento, 'VENTA') AS tipo, mo.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   CASE
+                       -- Si la cría se vendió en la misma fecha que su madre:
+                       WHEN a.madre_id IS NOT NULL AND m_parent.tag IS NOT NULL AND EXISTS (
+                           SELECT 1 FROM movimientos m_madre
+                           WHERE m_madre.animal_id = a.madre_id
+                             AND m_madre.fecha = mo.fecha
+                             AND UPPER(m_madre.tipo_movimiento) = 'VENTA'
+                       ) THEN m_parent.tag
+                       -- Si la vaca se vendió con cría en la misma fecha (o cría lactante reciente):
+                       ELSE COALESCE(
+                           (SELECT c.tag FROM animales c
+                            JOIN movimientos mc ON mc.animal_id = c.id_animal
+                            WHERE c.madre_id = a.id_animal
+                              AND mc.fecha = mo.fecha
+                              AND UPPER(mc.tipo_movimiento) = 'VENTA'
+                            LIMIT 1),
+                           (SELECT c.tag FROM partos p
+                            JOIN animales c ON c.id_animal = p.id_cria
+                            WHERE p.vaca_id = a.id_animal
+                              AND (julianday(mo.fecha) - julianday(p.fecha)) BETWEEN 0 AND 365
+                            ORDER BY p.fecha DESC LIMIT 1),
+                           ''
+                       )
+                   END AS detalle_tag,
+                   CASE
+                       WHEN a.madre_id IS NOT NULL AND m_parent.tag IS NOT NULL AND EXISTS (
+                           SELECT 1 FROM movimientos m_madre
+                           WHERE m_madre.animal_id = a.madre_id
+                             AND m_madre.fecha = mo.fecha
+                             AND UPPER(m_madre.tipo_movimiento) = 'VENTA'
+                       ) THEN 'Madre'
+                       WHEN (
+                           EXISTS (
+                               SELECT 1 FROM animales c
+                               JOIN movimientos mc ON mc.animal_id = c.id_animal
+                               WHERE c.madre_id = a.id_animal
+                                 AND mc.fecha = mo.fecha
+                                 AND UPPER(mc.tipo_movimiento) = 'VENTA'
+                           )
+                           OR EXISTS (
+                               SELECT 1 FROM partos p
+                               JOIN animales c ON c.id_animal = p.id_cria
+                               WHERE p.vaca_id = a.id_animal
+                                 AND (julianday(mo.fecha) - julianday(p.fecha)) BETWEEN 0 AND 365
+                           )
+                       ) THEN 'Cría'
+                       ELSE ''
+                   END AS detalle_label,
+                   CASE
+                       WHEN UPPER(COALESCE(mo.tipo_movimiento, 'VENTA')) = 'VENTA' THEN
+                           CASE
+                               WHEN a.madre_id IS NOT NULL AND m_parent.tag IS NOT NULL AND EXISTS (
+                                   SELECT 1 FROM movimientos m_madre
+                                   WHERE m_madre.animal_id = a.madre_id
+                                     AND m_madre.fecha = mo.fecha
+                                     AND UPPER(m_madre.tipo_movimiento) = 'VENTA'
+                               ) THEN 'Venta (cría de ' || m_parent.tag || ')'
+                               WHEN EXISTS (
+                                   SELECT 1 FROM animales c
+                                   JOIN movimientos mc ON mc.animal_id = c.id_animal
+                                   WHERE c.madre_id = a.id_animal
+                                     AND mc.fecha = mo.fecha
+                                     AND UPPER(mc.tipo_movimiento) = 'VENTA'
+                               ) THEN 'Venta con cría'
+                               WHEN mo.procedencia_destino IS NOT NULL AND TRIM(mo.procedencia_destino) != '' THEN 'Venta a ' || TRIM(mo.procedencia_destino)
+                               ELSE 'Venta registrada'
+                           END
+                       ELSE COALESCE(mo.procedencia_destino, 'Movimiento registrado')
+                   END ||
+                   CASE WHEN mo.precio IS NOT NULL AND mo.precio > 0 THEN ' · $' || ROUND(mo.precio, 0) ELSE '' END AS descripcion,
+                   COALESCE(mo.notas, '') AS notas, mo.id AS id
+            FROM movimientos mo
+            JOIN animales a ON a.id_animal = mo.animal_id
+            LEFT JOIN animales m_parent ON m_parent.id_animal = a.madre_id
+
+            UNION ALL
+
+            SELECT 'TRASLADO' AS tipo, t.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   COALESCE(po.nombre, po.codigo, 'Origen') || ' ➔ ' || COALESCE(pd.nombre, pd.codigo, 'Destino') AS descripcion,
+                   COALESCE(t.motivo, '') AS notas, t.id AS id
+            FROM traslados t
+            JOIN animales a ON a.id_animal = t.animal_id
+            LEFT JOIN potreros po ON po.id = t.potrero_origen
+            LEFT JOIN potreros pd ON pd.id = t.potrero_destino
+
+            UNION ALL
+
+            SELECT 'DESTETE' AS tipo, de.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   'Destete' ||
+                   CASE WHEN de.peso_kg IS NOT NULL THEN ' · ' || de.peso_kg || ' kg' ELSE '' END ||
+                   CASE WHEN pd_cria.nombre IS NOT NULL OR pd_cria.codigo IS NOT NULL
+                        THEN ' ➔ ' || COALESCE(pd_cria.nombre, pd_cria.codigo) ELSE '' END AS descripcion,
+                   COALESCE(de.notas, '') AS notas, de.id AS id
+            FROM destetes de
+            JOIN animales a ON a.id_animal = de.animal_id
+            LEFT JOIN potreros pd_cria ON pd_cria.id = de.potrero_cria
+
+            UNION ALL
+
+            SELECT 'SECADO' AS tipo, se.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   COALESCE(se.motivo, 'Secado registrado') ||
+                   CASE WHEN pd_seca.nombre IS NOT NULL OR pd_seca.codigo IS NOT NULL
+                        THEN ' ➔ ' || COALESCE(pd_seca.nombre, pd_seca.codigo) ELSE '' END AS descripcion,
+                   COALESCE(se.notas, '') AS notas, se.id AS id
+            FROM secados se
+            JOIN animales a ON a.id_animal = se.animal_id
+            LEFT JOIN potreros pd_seca ON pd_seca.id = se.potrero_destino
+
+            UNION ALL
+
+            SELECT 'PESAJE' AS tipo, pe.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   pe.peso_kg || ' kg' ||
+                   CASE WHEN pe.gmd_calculada IS NOT NULL AND pe.gmd_calculada > 0
+                        THEN ' (+' || ROUND(pe.gmd_calculada * 1000, 0) || ' g/d)'
+                        ELSE '' END AS descripcion,
+                   COALESCE(pe.evento, '') AS notas, pe.id AS id
+            FROM pesajes pe
+            JOIN animales a ON a.id_animal = pe.animal_id
+
+            UNION ALL
+
+            SELECT 'TRATAMIENTO' AS tipo, tr.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   tr.producto || CASE WHEN tr.dosis IS NOT NULL THEN ' ' || tr.dosis ELSE '' END AS descripcion,
+                   COALESCE(tr.diagnostico, '') AS notas, tr.id AS id
+            FROM tratamientos tr
+            JOIN animales a ON a.id_animal = tr.animal_id
+
+            UNION ALL
+
+            SELECT 'SERVICIO' AS tipo, s.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   CASE 
+                       WHEN UPPER(COALESCE(s.tipo_servicio, '')) IN ('MONTA', 'MN', 'MONTA_NATURAL') THEN 'Monta Natural'
+                       WHEN UPPER(COALESCE(s.tipo_servicio, '')) = 'IATF' THEN 'IATF'
+                       ELSE 'Inseminación (IA)'
+                   END ||
+                   CASE WHEN s.toro_pajilla IS NOT NULL AND TRIM(s.toro_pajilla) != '' THEN ' · ' || TRIM(s.toro_pajilla) ELSE '' END AS descripcion,
+                   COALESCE(s.estado, '') AS notas, s.id AS id
+            FROM servicios s
+            JOIN animales a ON a.id_animal = s.vaca_id
+"""
+
+# Feed adicional (opcional): pausas temporales de ordeño. Solo se
+# agregan si la tabla ya existe (las bases viejas aún no la crearon),
+# para no tumbar el feed completo del Tablero por una tabla faltante.
+_SQL_EVENTOS_PAUSAS = """
+            UNION ALL
+
+            SELECT 'PAUSA_ORDENO' AS tipo, po.fecha_inicio AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   'Pausa de ordeño' ||
+                   CASE WHEN po.motivo IS NOT NULL AND TRIM(po.motivo) != '' THEN ' · ' || TRIM(po.motivo) ELSE '' END AS descripcion,
+                   COALESCE(po.notas, '') AS notas, po.id AS id
+            FROM pausas_ordeno po
+            JOIN animales a ON a.id_animal = po.animal_id
+
+            UNION ALL
+
+            SELECT 'REANUDAR_ORDENO' AS tipo, po.fecha_fin AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   'Reanudación de ordeño' AS descripcion,
+                   '' AS notas, po.id AS id
+            FROM pausas_ordeno po
+            JOIN animales a ON a.id_animal = po.animal_id
+            WHERE po.fecha_fin IS NOT NULL
+"""
+
+
+def eventos_finca(
+    db: Database,
+    tipo: Optional[str] = None,
+    q: Optional[str] = None,
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+    limite: int = 50,
+    offset: int = 0,
+) -> list[dict]:
+    """Eventos de campo (partos, muertes, ventas, traslados...) del más
+    reciente al más viejo. Consulta histórica: incluye animales vendidos o
+    muertos (no es inventario presente).
+
+    ``tipo`` es una clave de ``GRUPOS_EVENTOS``; ``q`` busca en arete,
+    nombre, cría/madre, detalle y notas; ``desde``/``hasta`` en ISO.
+    """
+    sql = "SELECT * FROM (" + _SQL_EVENTOS_UNION
+    if db.query_one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'pausas_ordeno'") is not None:
+        sql += _SQL_EVENTOS_PAUSAS
+    sql += ")\nWHERE fecha IS NOT NULL AND TRIM(fecha) != ''"
+    params: list = []
+    tipos = GRUPOS_EVENTOS.get((tipo or "").strip().upper())
+    if tipos:
+        sql += " AND UPPER(tipo) IN (" + ",".join("?" * len(tipos)) + ")"
+        params.extend(tipos)
+    texto = (q or "").strip()
+    if texto:
+        patron = "%" + texto + "%"
+        sql += (" AND (tag LIKE ? OR COALESCE(nombre, '') LIKE ? OR COALESCE(detalle_tag, '') LIKE ?"
+                " OR COALESCE(descripcion, '') LIKE ? OR COALESCE(notas, '') LIKE ?)")
+        params.extend([patron] * 5)
+    if desde:
+        sql += " AND substr(fecha, 1, 10) >= ?"
+        params.append(desde[:10])
+    if hasta:
+        sql += " AND substr(fecha, 1, 10) <= ?"
+        params.append(hasta[:10])
+    limite = max(1, min(int(limite or 50), 500))
+    offset = max(0, int(offset or 0))
+    sql += " ORDER BY fecha DESC, id DESC LIMIT ? OFFSET ?"
+    params.extend([limite, offset])
+    return _filas_dict(db.query(sql, tuple(params)))
+
+
 def _col(fila, columna: str):
     """Valor de una columna que puede no existir todavía (base sin migrar)."""
     try:
@@ -517,229 +797,7 @@ def conteos_tablero(db: Database, potrero: Optional[str] = None) -> dict:
         por_potrero = []
 
     try:
-        query_eventos = """
-            SELECT * FROM (
-                SELECT COALESCE(p.tipo_evento, 'PARTO') AS tipo,
-                       p.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       COALESCE(c.tag, '') AS detalle_tag,
-                       'Cría' AS detalle_label,
-                       CASE COALESCE(p.tipo_evento, 'PARTO')
-                           WHEN 'GEMELAR' THEN 'Parto gemelar'
-                           WHEN 'ABORTO' THEN 'Aborto registrado'
-                           WHEN 'REABSORCION' THEN 'Reabsorción embrionaria'
-                           WHEN 'MOMIFICACION' THEN 'Momificación fetal'
-                           WHEN 'MACERACION' THEN 'Maceración fetal'
-                           WHEN 'MUERTE_FETAL' THEN 'Muerte fetal'
-                           WHEN 'PARTO' THEN CASE WHEN p.sexo_cria IS NOT NULL THEN 'Cría ' || p.sexo_cria ELSE 'Parto registrado' END
-                           ELSE 'Parto registrado'
-                       END ||
-                       CASE WHEN p.peso_nacimiento IS NOT NULL THEN ' (' || ROUND(p.peso_nacimiento, 1) || ' kg)' ELSE '' END AS descripcion,
-                       COALESCE(p.notas, p.estado_cria, '') AS notas, p.id AS id
-                FROM partos p
-                JOIN animales a ON a.id_animal = p.vaca_id
-                LEFT JOIN animales c ON c.id_animal = p.id_cria
-
-                UNION ALL
-
-                SELECT 'MUERTE' AS tipo, m.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       COALESCE(m.causa_presunta, 'Muerte registrada') AS descripcion,
-                       COALESCE(m.notas, '') AS notas, m.id AS id
-                FROM muertes m
-                JOIN animales a ON a.id_animal = m.animal_id
-
-                UNION ALL
-
-                SELECT COALESCE(mo.tipo_movimiento, 'VENTA') AS tipo, mo.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       CASE
-                           -- Si la cría se vendió en la misma fecha que su madre:
-                           WHEN a.madre_id IS NOT NULL AND m_parent.tag IS NOT NULL AND EXISTS (
-                               SELECT 1 FROM movimientos m_madre
-                               WHERE m_madre.animal_id = a.madre_id
-                                 AND m_madre.fecha = mo.fecha
-                                 AND UPPER(m_madre.tipo_movimiento) = 'VENTA'
-                           ) THEN m_parent.tag
-                           -- Si la vaca se vendió con cría en la misma fecha (o cría lactante reciente):
-                           ELSE COALESCE(
-                               (SELECT c.tag FROM animales c
-                                JOIN movimientos mc ON mc.animal_id = c.id_animal
-                                WHERE c.madre_id = a.id_animal
-                                  AND mc.fecha = mo.fecha
-                                  AND UPPER(mc.tipo_movimiento) = 'VENTA'
-                                LIMIT 1),
-                               (SELECT c.tag FROM partos p
-                                JOIN animales c ON c.id_animal = p.id_cria
-                                WHERE p.vaca_id = a.id_animal
-                                  AND (julianday(mo.fecha) - julianday(p.fecha)) BETWEEN 0 AND 365
-                                ORDER BY p.fecha DESC LIMIT 1),
-                               ''
-                           )
-                       END AS detalle_tag,
-                       CASE
-                           WHEN a.madre_id IS NOT NULL AND m_parent.tag IS NOT NULL AND EXISTS (
-                               SELECT 1 FROM movimientos m_madre
-                               WHERE m_madre.animal_id = a.madre_id
-                                 AND m_madre.fecha = mo.fecha
-                                 AND UPPER(m_madre.tipo_movimiento) = 'VENTA'
-                           ) THEN 'Madre'
-                           WHEN (
-                               EXISTS (
-                                   SELECT 1 FROM animales c
-                                   JOIN movimientos mc ON mc.animal_id = c.id_animal
-                                   WHERE c.madre_id = a.id_animal
-                                     AND mc.fecha = mo.fecha
-                                     AND UPPER(mc.tipo_movimiento) = 'VENTA'
-                               )
-                               OR EXISTS (
-                                   SELECT 1 FROM partos p
-                                   JOIN animales c ON c.id_animal = p.id_cria
-                                   WHERE p.vaca_id = a.id_animal
-                                     AND (julianday(mo.fecha) - julianday(p.fecha)) BETWEEN 0 AND 365
-                               )
-                           ) THEN 'Cría'
-                           ELSE ''
-                       END AS detalle_label,
-                       CASE
-                           WHEN UPPER(COALESCE(mo.tipo_movimiento, 'VENTA')) = 'VENTA' THEN
-                               CASE
-                                   WHEN a.madre_id IS NOT NULL AND m_parent.tag IS NOT NULL AND EXISTS (
-                                       SELECT 1 FROM movimientos m_madre
-                                       WHERE m_madre.animal_id = a.madre_id
-                                         AND m_madre.fecha = mo.fecha
-                                         AND UPPER(m_madre.tipo_movimiento) = 'VENTA'
-                                   ) THEN 'Venta (cría de ' || m_parent.tag || ')'
-                                   WHEN EXISTS (
-                                       SELECT 1 FROM animales c
-                                       JOIN movimientos mc ON mc.animal_id = c.id_animal
-                                       WHERE c.madre_id = a.id_animal
-                                         AND mc.fecha = mo.fecha
-                                         AND UPPER(mc.tipo_movimiento) = 'VENTA'
-                                   ) THEN 'Venta con cría'
-                                   WHEN mo.procedencia_destino IS NOT NULL AND TRIM(mo.procedencia_destino) != '' THEN 'Venta a ' || TRIM(mo.procedencia_destino)
-                                   ELSE 'Venta registrada'
-                               END
-                           ELSE COALESCE(mo.procedencia_destino, 'Movimiento registrado')
-                       END ||
-                       CASE WHEN mo.precio IS NOT NULL AND mo.precio > 0 THEN ' · $' || ROUND(mo.precio, 0) ELSE '' END AS descripcion,
-                       COALESCE(mo.notas, '') AS notas, mo.id AS id
-                FROM movimientos mo
-                JOIN animales a ON a.id_animal = mo.animal_id
-                LEFT JOIN animales m_parent ON m_parent.id_animal = a.madre_id
-
-                UNION ALL
-
-                SELECT 'TRASLADO' AS tipo, t.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       COALESCE(po.nombre, po.codigo, 'Origen') || ' ➔ ' || COALESCE(pd.nombre, pd.codigo, 'Destino') AS descripcion,
-                       COALESCE(t.motivo, '') AS notas, t.id AS id
-                FROM traslados t
-                JOIN animales a ON a.id_animal = t.animal_id
-                LEFT JOIN potreros po ON po.id = t.potrero_origen
-                LEFT JOIN potreros pd ON pd.id = t.potrero_destino
-
-                UNION ALL
-
-                SELECT 'DESTETE' AS tipo, de.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       'Destete' ||
-                       CASE WHEN de.peso_kg IS NOT NULL THEN ' · ' || de.peso_kg || ' kg' ELSE '' END ||
-                       CASE WHEN pd_cria.nombre IS NOT NULL OR pd_cria.codigo IS NOT NULL
-                            THEN ' ➔ ' || COALESCE(pd_cria.nombre, pd_cria.codigo) ELSE '' END AS descripcion,
-                       COALESCE(de.notas, '') AS notas, de.id AS id
-                FROM destetes de
-                JOIN animales a ON a.id_animal = de.animal_id
-                LEFT JOIN potreros pd_cria ON pd_cria.id = de.potrero_cria
-
-                UNION ALL
-
-                SELECT 'SECADO' AS tipo, se.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       COALESCE(se.motivo, 'Secado registrado') ||
-                       CASE WHEN pd_seca.nombre IS NOT NULL OR pd_seca.codigo IS NOT NULL
-                            THEN ' ➔ ' || COALESCE(pd_seca.nombre, pd_seca.codigo) ELSE '' END AS descripcion,
-                       COALESCE(se.notas, '') AS notas, se.id AS id
-                FROM secados se
-                JOIN animales a ON a.id_animal = se.animal_id
-                LEFT JOIN potreros pd_seca ON pd_seca.id = se.potrero_destino
-
-                UNION ALL
-
-                SELECT 'PESAJE' AS tipo, pe.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       pe.peso_kg || ' kg' ||
-                       CASE WHEN pe.gmd_calculada IS NOT NULL AND pe.gmd_calculada > 0
-                            THEN ' (+' || ROUND(pe.gmd_calculada * 1000, 0) || ' g/d)'
-                            ELSE '' END AS descripcion,
-                       COALESCE(pe.evento, '') AS notas, pe.id AS id
-                FROM pesajes pe
-                JOIN animales a ON a.id_animal = pe.animal_id
-
-                UNION ALL
-
-                SELECT 'TRATAMIENTO' AS tipo, tr.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       tr.producto || CASE WHEN tr.dosis IS NOT NULL THEN ' ' || tr.dosis ELSE '' END AS descripcion,
-                       COALESCE(tr.diagnostico, '') AS notas, tr.id AS id
-                FROM tratamientos tr
-                JOIN animales a ON a.id_animal = tr.animal_id
-
-                UNION ALL
-
-                SELECT 'SERVICIO' AS tipo, s.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       CASE 
-                           WHEN UPPER(COALESCE(s.tipo_servicio, '')) IN ('MONTA', 'MN', 'MONTA_NATURAL') THEN 'Monta Natural'
-                           WHEN UPPER(COALESCE(s.tipo_servicio, '')) = 'IATF' THEN 'IATF'
-                           ELSE 'Inseminación (IA)'
-                       END ||
-                       CASE WHEN s.toro_pajilla IS NOT NULL AND TRIM(s.toro_pajilla) != '' THEN ' · ' || TRIM(s.toro_pajilla) ELSE '' END AS descripcion,
-                       COALESCE(s.estado, '') AS notas, s.id AS id
-                FROM servicios s
-                JOIN animales a ON a.id_animal = s.vaca_id
-            """
-        # Feed adicional (opcional): pausas temporales de ordeño. Solo se
-        # agregan si la tabla ya existe (las bases viejas aún no la crearon),
-        # para no tumbar el feed completo del Tablero por una tabla faltante.
-        _sql_pausas = """
-                UNION ALL
-
-                SELECT 'PAUSA_ORDENO' AS tipo, po.fecha_inicio AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       'Pausa de ordeño' ||
-                       CASE WHEN po.motivo IS NOT NULL AND TRIM(po.motivo) != '' THEN ' · ' || TRIM(po.motivo) ELSE '' END AS descripcion,
-                       COALESCE(po.notas, '') AS notas, po.id AS id
-                FROM pausas_ordeno po
-                JOIN animales a ON a.id_animal = po.animal_id
-
-                UNION ALL
-
-                SELECT 'REANUDAR_ORDENO' AS tipo, po.fecha_fin AS fecha, a.tag AS tag, a.nombre AS nombre,
-                       '' AS detalle_tag,
-                       '' AS detalle_label,
-                       'Reanudación de ordeño' AS descripcion,
-                       '' AS notas, po.id AS id
-                FROM pausas_ordeno po
-                JOIN animales a ON a.id_animal = po.animal_id
-                WHERE po.fecha_fin IS NOT NULL
-            """
-        _sql_fin = """
-            )
-            WHERE fecha IS NOT NULL AND TRIM(fecha) != ''
-            ORDER BY fecha DESC, id DESC
-            LIMIT 35
-        """
-        if db.query_one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'pausas_ordeno'") is not None:
-            query_eventos += _sql_pausas
-        query_eventos += _sql_fin
-        eventos_recientes = _filas_dict(db.query(query_eventos))
+        eventos_recientes = eventos_finca(db, limite=LIMITE_EVENTOS_TABLERO)
     except Exception as e:
         logger.error("seccion eventos_recientes fallo", exc_info=True)
         errores["eventos_recientes"] = str(e)
@@ -3047,6 +3105,10 @@ def datos_ficha_animal(db: Database, tag: str) -> dict:
             "fecha_nacimiento": an["fecha_nacimiento"], "estado": an["estado"],
             "hierro": an.get("hierro"), "chip": an.get("chip"), "color": an.get("color"),
             "notas": an.get("notas"),
+            "para_descarte": bool(an.get("para_descarte")),
+            "descarte_motivo": an.get("descarte_motivo"),
+            "descarte_fecha": an.get("descarte_fecha"),
+            "cuartos_funcionales": an.get("cuartos_funcionales"),
             "qr_payload": f"JA://animal/{an['tag']}", "qr_url": f"/ficha/{an['tag']}"}
     try:
         base["composicion_racial"] = db.obtener_composicion_racial(aid)

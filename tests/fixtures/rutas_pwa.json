@@ -238,6 +238,13 @@
 ]
 ],
 [
+"/api/eventos/finca",
+"api_eventos_finca",
+[
+"GET"
+]
+],
+[
 "/api/eventos/recientes",
 "api_eventos_recientes",
 [
