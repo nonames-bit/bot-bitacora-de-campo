@@ -376,7 +376,7 @@
         + "</div></details>";
     }
 
-    h += "<h4>" + icon("snowflake") + "Recargas del termo de nitrógeno</h4>";
+    h += "<h4>" + icon("nitrogen") + "Recargas del termo de nitrógeno</h4>";
     var te = d.termo_estado;
     if (te && te.vencido) {
       var dv = Number(te.dias_vencido) || 0;

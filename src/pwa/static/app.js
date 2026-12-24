@@ -852,7 +852,7 @@
     } else if (tipo === "DESTETE") {
       chipHtml = "<span class='chip verde' style='font-weight:700;'>" + icon("destete", 13) + " Destete</span>";
     } else if (tipo === "SECADO") {
-      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("milk", 13) + " Secado</span>";
+      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("secado", 13) + " Secado</span>";
     } else if (tipo === "PAUSA_ORDENO") {
       chipHtml = "<span class='chip ambar' style='font-weight:700;'>" + icon("milk", 13) + " Pausa ordeño</span>";
     } else if (tipo === "REANUDAR_ORDENO") {
@@ -1445,7 +1445,7 @@
     h += "<div class='card' style='padding:16px; margin-bottom:14px; background:var(--superficie); border-left:5px solid var(--azul-marca);'>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;'>"
       + "<div style='font-size:14px; font-weight:700; color:var(--texto); display:flex; align-items:center; gap:6px;'>"
-      + icon("snowflake", 16) + "Banco de Semen &amp; Termo Criogénico"
+      + icon("nitrogen", 16) + "Banco de Semen &amp; Termo Criogénico"
       + "</div>"
       + "<div style='display:flex; gap:6px; flex-wrap:wrap;'>"
       + "<button type='button' class='tema-btn btn-ir-cap-directo' data-tipo='palpacion' style='font-size:11.5px; padding:5px 10px; background:var(--verde-marca); color:#fff; font-weight:700; border:none; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:5px;'>"
@@ -1453,7 +1453,7 @@
       + "<button type='button' class='tema-btn btn-ir-cap-directo' data-tipo='pajuela' style='font-size:11.5px; padding:5px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:5px;'>"
       + icon("sperm", 13) + "Entrada Pajillas</button>"
       + "<button type='button' class='tema-btn btn-ir-cap-directo' data-tipo='nitrogeno' style='font-size:11.5px; padding:5px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:5px;'>"
-      + icon("snowflake", 13) + "Recarga Nitrógeno</button>"
+      + icon("nitrogen", 13) + "Recarga Nitrógeno</button>"
       + "</div>"
       + "</div>"
       + "<div class='kpis' style='margin-bottom:12px;'>"
@@ -5872,7 +5872,7 @@
         + "</div></details>";
     }
 
-    h += "<h4>" + icon("snowflake") + "Recargas del termo de nitrógeno</h4>";
+    h += "<h4>" + icon("nitrogen") + "Recargas del termo de nitrógeno</h4>";
     var te = d.termo_estado;
     if (te && te.vencido) {
       var dv = Number(te.dias_vencido) || 0;
@@ -7294,17 +7294,17 @@
       { id: "parto", nom: "Parto", ico: "cowCalf" },
       { id: "pesaje", nom: "Pesaje", ico: "scale" },
       { id: "palpacion", nom: "Tacto / Palpación", ico: "stethoscope" },
-      { id: "pajuela", nom: "Stock Pajillas", ico: "sperm" },
-      { id: "nitrogeno", nom: "Recarga Nitrógeno", ico: "snowflake" },
-      { id: "tratamiento", nom: "Tratamiento", ico: "syringe" },
+      { id: "pajuela", nom: "Stock Pajillas", ico: "pajillas" },
+      { id: "nitrogeno", nom: "Recarga Nitrógeno", ico: "nitrogen" },
+      { id: "tratamiento", nom: "Tratamiento", ico: "pill" },
       { id: "traslado", nom: "Traslado", ico: "truck" },
       { id: "destete", nom: "Destete", ico: "destete" },
-      { id: "secado", nom: "Secado", ico: "milk" },
+      { id: "secado", nom: "Secado", ico: "secado" },
       { id: "manejo", nom: "Manejo / Vacuna", ico: "syringe" },
       { id: "celo", nom: "Celo", ico: "flame" },
       { id: "servicio", nom: "Servicio / IA", ico: "sperm" },
       { id: "leche", nom: "Leche", ico: "milk" },
-      { id: "venta", nom: "Venta Animal", ico: "receipt" },
+      { id: "venta", nom: "Venta Animal", ico: "tag" },
       { id: "muerte", nom: "Muerte / Baja", ico: "cowSkull" },
       { id: "gasto", nom: "Ingreso / Gasto", ico: "banknote" },
       { id: "tarea", nom: "Asignar Tarea", ico: "calendar" }
@@ -7570,7 +7570,7 @@
         + "<label>Procedencia / Casa Genética: <input id='cap-paj-procedencia' placeholder='ej. Ciale, Semex, Ganadería El Oasis' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Notas adicionales: <input id='cap-notas' placeholder='ej. Registro Asocebú 89123' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
     } else if (tipo === "nitrogeno") {
-      h += "<div class='aviso' style='margin:2px 0 8px;'>" + icon("snowflake", 14) + "Registro de recarga de nitrógeno líquido en termo criogénico para mantener la viabilidad del semen.</div>"
+      h += "<div class='aviso' style='margin:2px 0 8px;'>" + icon("nitrogen", 14) + "Registro de recarga de nitrógeno líquido en termo criogénico para mantener la viabilidad del semen.</div>"
         + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
         + "<div style='flex:1;'><label>Intervalo de autonomía (días estimados): <input type='number' min='1' max='90' id='cap-nitr-intervalo' value='21' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<div style='flex:1;'><label>Próxima recarga calculada: <input type='date' id='cap-nitr-prox' readonly style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); background:var(--fondo-card); font-weight:700;'></label></div>"
@@ -15458,13 +15458,13 @@
         + "<div style='display:flex; gap:6px; flex-wrap:wrap; align-items:center;'>"
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='pesaje' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar peso en báscula'>" + icon("scale", 14) + "Pesar</button>"
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='palpacion' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Diagnóstico de preñez / tacto'>" + icon("stethoscope", 14) + "Palpar</button>" : "")
-        + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='tratamiento' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Aplicar fármaco / tratamiento'>" + icon("syringe", 14) + "Tratar</button>"
+        + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='tratamiento' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Aplicar fármaco / tratamiento'>" + icon("pill", 14) + "Tratar</button>"
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='traslado' data-tag='" + esc(f.tag) + "' data-potrero='" + esc(potreroAnim) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Trasladar a otro potrero'>" + icon("truck", 14) + "Mover</button>"
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='servicio' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Inseminar o registrar monta'>" + icon("sperm", 14) + "Servicio / IA</button>" : "")
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='parto' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar nuevo parto'>" + icon("cowCalf", 14) + "Parto</button>" : "")
-        + (accManga.secar ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='secado' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar que la vaca dejó de ordeñarse'>" + icon("milk", 14) + "Secado</button>" : "")
+        + (accManga.secar ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='secado' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar que la vaca dejó de ordeñarse'>" + icon("secado", 14) + "Secado</button>" : "")
         + (accManga.destete ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='destete' data-tag='" + esc(accManga.destete.vaca) + "' data-cria='" + esc(accManga.destete.cria) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Destetar la cría " + esc(accManga.destete.cria) + "'>" + icon("destete", 14) + "Destete</button>" : "")
-        + (tipoCapturaPermitido("venta") ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='venta' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px; background:rgba(217,119,6,0.12); color:#D97706; border-color:#D97706;' title='Registrar venta del animal'>" + icon("receipt", 14) + "Vender</button>" : "")
+        + (tipoCapturaPermitido("venta") ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='venta' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px; background:rgba(217,119,6,0.12); color:#D97706; border-color:#D97706;' title='Registrar venta del animal'>" + icon("tag", 14) + "Vender</button>" : "")
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='muerte' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px; background:rgba(220,38,38,0.08); color:var(--color-rojo-txt); border-color:var(--color-rojo-txt);' title='Registrar baja o muerte'>" + icon("cowSkull", 14) + "Baja</button>"
         + "</div></div>";
     }
