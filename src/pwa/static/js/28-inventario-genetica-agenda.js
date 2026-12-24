@@ -134,7 +134,7 @@
       btnCrear = "<button type='button' class='tema-btn' data-accion='crear-animal' style='background:var(--verde-marca); color:#fff; font-weight:700; border:none; display:inline-flex; align-items:center; gap:4px;'>" + icon("plus", 14) + "Crear Animal</button>";
     }
     var h = "<div class='seccion-head-barra inv-head-barra'>"
-      + "<h3>" + icon("cow") + "Inventario y Población</h3>"
+      + "<h3>" + icon("cow") + "Inventario del hato</h3>"
       + "<div class='head-acciones-fila'>"
       + "<button type='button' class='tema-btn' data-accion='ir-conteo-potreros' style='display:inline-flex; align-items:center; gap:4px;'>" + icon("fence", 14) + "Contar por potrero</button>"
       + btnCrear
@@ -248,7 +248,7 @@
   }
 
   function renderGenetica(d) {
-    var h = "<h3>" + icon("dna") + "Composición Genética & Razas del Hato</h3>" + erroresHtml(d);
+    var h = "<h3>" + icon("dna") + "Genética y razas</h3>" + erroresHtml(d);
 
     var totalAct = d.total_activos || d.total || 0;
     var tip = d.tipificados || 0;

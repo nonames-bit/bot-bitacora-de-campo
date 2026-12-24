@@ -96,10 +96,7 @@
       + "<div style='font-size:14px; font-weight:700; color:var(--texto); display:flex; align-items:center; gap:6px;'>"
       + icon("chartBar", 16) + "<span>" + esc(alt) + "</span>"
       + "</div>"
-      + "<small class='grafico-sub-info' style='color:var(--texto-suave); font-size:11.5px; display:block; margin-top:2px;'>Visualización vectorial interactiva · adaptada al tema activo</small>"
-      + "</div>"
-      + "<div style='display:flex; align-items:center; gap:6px;'>"
-      + "<span class='chip' style='font-size:11px; padding:2px 8px; border-radius:12px; background:rgba(46,125,50,0.1); color:var(--verde-marca); font-weight:600;'>Vectorial Interactivo</span>"
+      + "<small class='grafico-sub-info' style='color:var(--texto-suave); font-size:11.5px; display:block; margin-top:2px;'></small>"
       + "</div>"
       + "</div>";
 
@@ -113,7 +110,7 @@
     // Opción desplegable dual con Matplotlib (igual que en Leche)
     h += "<details class='grafico-details-servidor' style='margin-top:12px; border-top:1px dashed var(--borde); padding-top:6px;'>"
       + "<summary style='cursor:pointer; font-size:12px; font-weight:600; color:var(--texto-suave); padding:4px 0; display:inline-flex; align-items:center; gap:5px;'>"
-      + icon("image", 13) + "Ver gráfico original del servidor (Matplotlib PNG)"
+      + icon("image", 13) + "Ver gráfico como imagen"
       + "</summary>"
       + "<div class='grafico-wrap' style='margin-top:8px; border:none; padding:0; background:transparent;'><img src='/api/grafico/" + tipo + "?t=" + tNow + "' alt='" + esc(alt) + "' loading='lazy' data-onerror-hide='self'></div>"
       + "</details>";

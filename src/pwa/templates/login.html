@@ -21,7 +21,7 @@ h1{font-size:20px;color:var(--verde-marca, #2F5233);margin:0 0 6px;font-weight:7
 p.sub{color:#666;font-size:13px;margin:0 0 20px}
 .pin-box{margin:18px 0}
 .pin-input{width:100%;font-size:24px;letter-spacing:6px;text-align:center;padding:12px 8px;border:2px solid #ccc;border-radius:10px;outline:none;font-weight:700;box-sizing:border-box}
-.pin-input:focus{border-color:var(--verde-marca, #2F5233)}
+.pin-input:focus,.pin-input:focus-visible{border-color:var(--verde-marca, #2F5233);outline:none;box-shadow:0 0 0 3px rgba(47,82,51,0.15)}
 label{display:block;font-size:13px;margin:12px 0 4px;color:#444;text-align:left}
 .btn-ingresar{width:100%;padding:14px;margin-top:16px;border:0;border-radius:10px;background:var(--verde-marca, #2F5233);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
 .btn-ingresar:hover{opacity:0.92}
@@ -55,14 +55,14 @@ label{display:block;font-size:13px;margin:12px 0 4px;color:#444;text-align:left}
     </div>
     <button type="submit" class="btn-ingresar">Ingresar</button>
     <p class="ayuda-pin">
-      👉 Digite su <b>PIN de 4 dígitos</b> asignado<br>o la contraseña general.
+      Escriba su <b>PIN de 4 dígitos</b><br>o la contraseña general.
     </p>
   </form>
-  {% if error %}<p class="error">❌ PIN o contraseña incorrecta.</p>{% endif %}
+  {% if error %}<p class="error">PIN o contraseña incorrecta. Intente de nuevo.</p>{% endif %}
   <div id="box-instalar-login" style="margin-top:20px; border-top:1px solid #eee; padding-top:14px; display:none;">
     <button id="btn-instalar-login" type="button" class="btn-secundario-instalar" style="background:#e8f5e9; color:#2F5233; border:1px solid #c8e6c9; border-radius:8px; padding:10px 14px; font-size:13px; font-weight:600; cursor:pointer; width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
       <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      📲 Instalar Bitácora JA en tu celular
+      Instalar la app en este celular
     </button>
   </div>
 </div>

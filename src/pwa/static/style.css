@@ -5272,3 +5272,149 @@ button:active,
 .sugerencias-lista .sug-valor { font-weight: 700; font-size: 16px; white-space: nowrap; }
 .sugerencias-lista .sug-detalle { font-size: 14px; color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sugerencias-lista .sug-mas { padding: 8px 14px; font-size: 13px; color: var(--texto-suave); font-style: italic; }
+
+/* ==========================================================================
+   Revisión de diseño (diciembre 2026): más espacio útil en el celular,
+   bordes que se ven al sol, etiquetas legibles y eventos compactos.
+   Va al final para ganarle a las reglas viejas sin tocarlas una por una.
+   ========================================================================== */
+
+/* Bordes de tarjetas un poco más marcados: con el sol del potrero las
+   tarjetas casi no se distinguían del fondo. */
+:root, :root[data-theme="green"] { --borde: rgba(47, 82, 51, 0.15); }
+:root[data-theme="light"] { --borde: rgba(0, 0, 0, 0.10); }
+:root[data-theme="dark"] {
+  --borde: rgba(255, 255, 255, 0.11);
+  --fondo: #101211;
+  --superficie: #1C1F1D;
+  --texto-suave: #A7ADA8;
+}
+
+/* Etiquetas de los cuadros de números: letra normal, más grande y sin
+   mayúsculas de máquina de escribir (se leían mal en el celular). */
+.kpi .etiq {
+  font-family: var(--font-base);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+.kpi .num { font-variant-numeric: tabular-nums; }
+.kpi { border-radius: 10px; }
+
+/* Títulos de cada pantalla un poco más firmes y con el ícono alineado. */
+#vista > h3, #vista .card > h3:first-child { line-height: 1.25; }
+
+@media (max-width: 640px) {
+  /* Menos margen alrededor: antes la pantalla perdía casi 60 px de ancho
+     entre el fondo, la tarjeta de la vista y las tarjetas de adentro. */
+  main { padding: 10px 8px; }
+  #vista.card { padding: 14px 12px; border-radius: 14px; margin-bottom: 12px; }
+  #vista .card { padding: 14px 12px; margin-bottom: 14px; }
+  #vista .card .card { padding: 12px 10px; }
+  .card h3 { font-size: 17px; margin-bottom: 12px; }
+  .kpis { gap: 8px; }
+  .kpi { padding: 12px; flex-basis: 130px; }
+
+  /* Encabezado: la vaquita se salía por la derecha y quedaba cortada. */
+  header { gap: 6px; }
+  .marca-titulo { min-width: 0; flex: 1 1 auto; }
+  .marca-textos { gap: 6px; min-width: 0; }
+  #user-badge { min-width: 0; flex-shrink: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .header-pasto { flex: 0 0 50px; min-width: 50px; max-width: 50px; }
+
+  /* Últimos eventos: una fila corta por evento en vez de una tarjeta alta
+     con cuatro renglones de títulos ("Tipo Evento", "Fecha"...).
+     Renglón 1: tipo y fecha. Renglón 2: animal y detalle. */
+  .tabla-eventos tr:not(:first-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    border-color: var(--borde);
+  }
+  .tabla-eventos td {
+    padding: 0;
+    border: none;
+    text-align: left;
+    display: block;
+    font-size: 13px;
+  }
+  .tabla-eventos td::before { content: none; }
+  .tabla-eventos td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .tabla-eventos td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; color: var(--texto-suave); }
+  .tabla-eventos td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  .tabla-eventos td:nth-child(4) { grid-column: 1 / -1; grid-row: 3; color: var(--texto-suave); }
+  .tabla-eventos td:nth-child(4) b { font-weight: 600; color: var(--texto); }
+  .tabla-eventos td:nth-child(5) { grid-column: 2; grid-row: 2 / 4; align-self: center; }
+  .tabla-eventos tr:has(td:nth-child(5)) td:nth-child(3),
+  .tabla-eventos tr:has(td:nth-child(5)) td:nth-child(4) { grid-column: 1; }
+  .tabla-eventos a.ficha-link { min-height: 36px; }
+  .tabla-eventos td:nth-child(3) a.ficha-link.chip { min-height: 28px; }
+}
+
+/* Botones de la foto del arete (Ficha): todos del mismo ancho, no unos
+   anchos y otros chiquitos pegados a la izquierda. */
+#btn-ident, #btn-scan-qr { flex: 1 1 140px; justify-content: center; }
+/* Tarjeta dentro de tarjeta dentro de tarjeta: la de adentro sin marco. */
+.card > .ident-box.card { border: none; box-shadow: none; padding: 0; background: transparent; }
+
+/* Movimiento: las animaciones de entrada son cortas; quien pidió menos
+   movimiento en el celular no las ve. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Registrar: íconos de cada tipo de evento más grandes, para reconocerlos
+   de un vistazo sin leer. */
+.cap-tipos-grid .btn-punto .svg-icon { width: 20px; height: 20px; }
+.cap-tipos-grid .btn-punto { min-height: 60px; }
+
+/* Tema Claro: el encabezado es blanco y el nombre del rol salía en blanco
+   (no se veía "Propietario"). */
+:root[data-theme="light"] .user-badge { background: rgba(0, 0, 0, 0.06); color: var(--header-txt); }
+
+/* Tema Oscuro: el verde de marca (#66BB6A) es claro para que se lea como
+   letra sobre negro, pero como fondo con letra blanca casi no se leía
+   (encabezado de "Módulos", del menú, botones de guardar, chat...). Esos
+   rellenos usan el verde hondo de los botones. */
+:root[data-theme="dark"] .modal-header,
+:root[data-theme="dark"] .chat-msg.user,
+:root[data-theme="dark"] .chat-msg.equipo.mio,
+:root[data-theme="dark"] .chat-contacto.activa,
+:root[data-theme="dark"] .chat-footer button,
+:root[data-theme="dark"] .chat-dock-burbuja,
+:root[data-theme="dark"] .chat-btn-ico.send,
+:root[data-theme="dark"] .mercado-pill.act,
+:root[data-theme="dark"] .btn-foto-campo,
+:root[data-theme="dark"] .fab-registrar,
+:root[data-theme="dark"] .sync-accion-btn,
+:root[data-theme="dark"] .rev-aprobar,
+:root[data-theme="dark"] #btn-volver-conteo,
+:root[data-theme="dark"] .ra-panel-cab,
+:root[data-theme="dark"] .btn-guardar-manga,
+:root[data-theme="dark"] .modulo-item.act .modulo-ico,
+:root[data-theme="dark"] .mapa-btn.act,
+:root[data-theme="dark"] .pestanas .pestana.activa,
+:root[data-theme="dark"] .ind-graf-pill.act {
+  background-color: var(--btn-fondo);
+  border-color: var(--btn-fondo);
+}
+:root[data-theme="dark"] [style*="background:var(--verde-marca)"][style*="color:#fff"],
+:root[data-theme="dark"] [style*="background: var(--verde-marca)"][style*="color: #fff"],
+:root[data-theme="dark"] [style*="background:var(--verde-marca)"][style*="color: #fff"] {
+  background: var(--btn-fondo) !important;
+}
+
+/* Ficha: con 5 botones arriba (Buscar otro, PDF, Foto, Editar, Rectificar)
+   los dos primeros se salían por la izquierda de la pantalla. Ahora bajan
+   a un segundo renglón. */
+@media (max-width: 768px) {
+  .ficha-head-acciones { flex-wrap: wrap !important; justify-content: stretch !important; }
+  .ficha-head-acciones a,
+  .ficha-head-acciones button { flex: 1 1 auto !important; min-height: 40px; }
+}

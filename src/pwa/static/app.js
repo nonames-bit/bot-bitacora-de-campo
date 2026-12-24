@@ -763,9 +763,9 @@
       + kpiLink(kpi(d.activos, "Activos"), "inventario", null, "Estructura del hato")
       + kpiLink(kpi(d.hembras, "Hembras"), "inventario", null, "Estructura del hato")
       + kpiLink(kpi(d.machos, "Machos"), "inventario", null, "Estructura del hato")
-      + kpiLink(kpi(d.partos_7d, "Partos 7d", d.partos_7d > 0 ? "alerta" : ""), "repro", "partos")
-      + kpiLink(kpi(d.celos_7d, "Celos 7d"), "repro", "celos") + kpiLink(kpi(d.servicios_7d, "Serv. 7d"), "repro", "palpar")
-      + kpiLink(kpi(d.retiros_activos, "Retiros", d.retiros_activos > 0 ? "alerta" : ""), "sanidad", "tratamientos") + "</div>";
+      + kpiLink(kpi(d.partos_7d, "Partos (7 días)", d.partos_7d > 0 ? "alerta" : ""), "repro", "partos")
+      + kpiLink(kpi(d.celos_7d, "Celos (7 días)"), "repro", "celos") + kpiLink(kpi(d.servicios_7d, "Servicios (7 días)"), "repro", "palpar")
+      + kpiLink(kpi(d.retiros_activos, "En retiro", d.retiros_activos > 0 ? "alerta" : ""), "sanidad", "tratamientos") + "</div>";
     h += erroresHtml(d);
     h += renderTareasHoy(d.tareas_conteos, d.datos_revisar_n);
     h += renderTareasAsignadasTablero(d.tareas_asignadas, d.tareas_realizadas_hoy);
@@ -782,10 +782,10 @@
     var esOwnerTab = window.__usuarioActual && (window.__usuarioActual.rol === "OWNER");
     h += "<div class='card' id='card-eventos-tablero' style='padding:16px; margin-top:16px; margin-bottom:16px;'>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;'>"
-      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("calendar", 17) + "Últimos Eventos de la Finca</h4>"
+      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("calendar", 17) + "Últimos eventos</h4>"
       + "<span class='meta' id='eventos-tablero-cuenta' style='font-size:12px; font-weight:600;'>" + eventos.length + " eventos recientes</span>"
       + "</div>"
-      + "<p class='aviso' style='margin:4px 0 12px 0; font-size:12.5px;'>Registro cronológico de actividad del hato. Toca cualquier arete o cría para abrir su ficha técnica inmediata.</p>"
+      + "<p class='aviso' style='margin:4px 0 12px 0; font-size:12.5px;'>Lo último que se registró en la finca. Toque un arete para abrir su ficha.</p>"
       + htmlBuscadorEventos();
 
     h += "<div id='eventos-tablero-cuerpo'>";
@@ -821,10 +821,10 @@
   function tablaEventosTablero(eventos, esOwner, limiteVisible) {
     var h = "<div class='tabla-scroll tabla-eventos'><table class='tabla-eventos' id='tabla-eventos-tablero'>"
       + "<tr>"
-      + "<th>Tipo Evento</th>"
+      + "<th>Evento</th>"
       + "<th>Fecha</th>"
-      + "<th>Animal / Arete</th>"
-      + "<th>Detalle de la Actividad</th>"
+      + "<th>Animal</th>"
+      + "<th>Detalle</th>"
       + (esOwner ? "<th style='width:36px; text-align:center;'></th>" : "")
       + "</tr>";
     eventos.forEach(function (ev, idxEv) {
@@ -898,10 +898,10 @@
       : (esOwner ? "<td></td>" : "");
 
     return "<tr" + (filaOculta ? " class='fila-evento-extra' style='display:none'" : "") + ">"
-      + "<td data-label='Tipo Evento'>" + chipHtml + "</td>"
+      + "<td data-label='Evento'>" + chipHtml + "</td>"
       + "<td data-label='Fecha'><b style='font-family:var(--font-mono); font-size:12px;'>" + esc(fechaCorta(ev.fecha)) + "</b></td>"
-      + "<td data-label='Animal / Arete'>" + linkAnimal + detalleExtra + "</td>"
-      + "<td data-label='Detalle de la Actividad'>" + descHtml + "</td>"
+      + "<td data-label='Animal'>" + linkAnimal + detalleExtra + "</td>"
+      + "<td data-label='Detalle'>" + descHtml + "</td>"
       + btnBorrarTab
       + "</tr>";
   }
@@ -1421,7 +1421,7 @@
 
   function renderRepro(d) {
     var h = "<div class='seccion-head-barra repro-head-barra'>"
-      + "<h3>" + icon("sperm", 22) + "Reproducción y Genética</h3>"
+      + "<h3>" + icon("sperm", 22) + "Reproducción</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("reproduccion", "Reproducción")
       + "</div>"
@@ -1882,7 +1882,7 @@
 
   function renderCarne(d) {
     var h = "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;'>"
-      + "<h3 style='margin:0; display:flex; align-items:center; gap:8px;'>" + icon("scale", 22) + "Carne (Pesajes, Destete &amp; Comportamiento)</h3>"
+      + "<h3 style='margin:0; display:flex; align-items:center; gap:8px;'>" + icon("scale", 22) + "Carne y destete</h3>"
       + "</div>" + erroresHtml(d);
 
     var k = d.kpis || {};
@@ -2337,9 +2337,9 @@
     }
     var simple = modoPasturasEsSimple();
     var btnModo = "<button type='button' id='btn-toggle-modo-pasturas' class='tema-btn' style='font-size:12px; padding:5px 12px;'>"
-      + (simple ? icon("stethoscope", 14) + "Ver técnico" : "Ver simple") + "</button>";
+      + (simple ? icon("stethoscope", 14) + "Ver más detalle" : "Ver simple") + "</button>";
     var h = "<div class='seccion-head-barra pasturas-head-barra'>"
-      + "<h3>" + icon("grass", 22) + "Pasturas (Voisin &amp; Aforos)</h3>"
+      + "<h3>" + icon("grass", 22) + "Pasturas y potreros</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("pasturas", "Pasturas")
       + btnModo
@@ -2349,7 +2349,7 @@
     var pron = d.pronostico;
     h += "<h4>" + icon("rain") + "Pronóstico del clima (7 días)</h4>";
     if (!pron || !pron.dias || !pron.dias.length) {
-      h += vacio("Sin pronóstico disponible (requiere al menos un potrero con geometría/coordenadas registradas).");
+      h += vacio("Sin pronóstico todavía. Aparece cuando al menos un potrero tiene su ubicación en el mapa.");
     } else {
       h += "<div style='display:flex; gap:8px; overflow-x:auto; padding-bottom:8px;'>";
       pron.dias.forEach(function (dd) {
@@ -2376,7 +2376,7 @@
 
     h += "<h4>" + icon("alert") + (simple ? "¿Cómo viene la lluvia?" : "Alerta Temprana de Sequía (SPI)") + "</h4>";
     if (!d.spi_sequia || !d.spi_sequia.length) {
-      h += vacio("Sin cálculo de SPI todavía (se genera en la corrida semanal del job de lluvia satelital).");
+      h += vacio("Todavía no hay datos de lluvia. Se calculan una vez por semana.");
     } else {
       var ETIQUETAS_VENTANA_SPI = { 30: "Último mes", 60: "Últimos 2 meses", 90: "Últimos 3 meses" };
       h += "<div style='display:flex; gap:10px; flex-wrap:wrap;'>";
@@ -3316,7 +3316,7 @@
       + icon("sparkles", 14) + "Digitalizar Recibo con IA</button>";
 
     var h = "<div class='seccion-head-barra leche-head-barra'>"
-      + "<h3>" + icon("milk", 22) + "Producción de Leche (Total Diario · Finca)</h3>"
+      + "<h3>" + icon("milk", 22) + "Producción de leche</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("leche", "Leche")
       + btnIa
@@ -3397,7 +3397,7 @@
     // 3. Gráfico de Respaldo / Exportación del Servidor
     var tNow = Date.now();
     h += "<details style='margin-bottom:18px;'>"
-      + "<summary style='cursor:pointer; font-size:12.5px; font-weight:600; color:var(--texto-suave); padding:4px 0;'>" + icon("image", 14) + " Ver gráfico generado por servidor (Matplotlib)</summary>"
+      + "<summary style='cursor:pointer; font-size:12.5px; font-weight:600; color:var(--texto-suave); padding:4px 0;'>" + icon("image", 14) + " Ver gráfico como imagen</summary>"
       + "<div class='grafico-wrap' style='margin-top:8px;'><img src='/api/grafico/leche_total?t=" + tNow + "' alt='Gráfico Producción Total de Leche' loading='lazy'></div>"
       + "</details>";
 
@@ -3553,7 +3553,7 @@
     var selectAno = "<label style='margin-left:auto;'>Año: <select id='fin-ano'>" + opcionesAno + "</select></label>";
 
     var h = "<div class='seccion-head-barra finanzas-head-barra'>"
-      + "<h3>" + icon("banknote") + "Finanzas: Ingresos, Egresos y Utilidad</h3>"
+      + "<h3>" + icon("banknote") + "Finanzas</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("finanzas", "Finanzas")
       + btnGasto
@@ -5630,7 +5630,7 @@
       btnCrear = "<button type='button' class='tema-btn' data-accion='crear-animal' style='background:var(--verde-marca); color:#fff; font-weight:700; border:none; display:inline-flex; align-items:center; gap:4px;'>" + icon("plus", 14) + "Crear Animal</button>";
     }
     var h = "<div class='seccion-head-barra inv-head-barra'>"
-      + "<h3>" + icon("cow") + "Inventario y Población</h3>"
+      + "<h3>" + icon("cow") + "Inventario del hato</h3>"
       + "<div class='head-acciones-fila'>"
       + "<button type='button' class='tema-btn' data-accion='ir-conteo-potreros' style='display:inline-flex; align-items:center; gap:4px;'>" + icon("fence", 14) + "Contar por potrero</button>"
       + btnCrear
@@ -5744,7 +5744,7 @@
   }
 
   function renderGenetica(d) {
-    var h = "<h3>" + icon("dna") + "Composición Genética & Razas del Hato</h3>" + erroresHtml(d);
+    var h = "<h3>" + icon("dna") + "Genética y razas</h3>" + erroresHtml(d);
 
     var totalAct = d.total_activos || d.total || 0;
     var tip = d.tipificados || 0;
@@ -6902,9 +6902,9 @@
   function renderManga() {
     var h = "<h3>" + icon("corral") + "Manga de Corral — Pesajes y Lotes</h3>";
     h += "<div class='manga-tabs'>"
-      + "<button type='button' class='manga-tab-btn act' data-mtab='pesaje'>" + icon("scale", 14) + "Pesaje Rápido & GMD</button>"
+      + "<button type='button' class='manga-tab-btn act' data-mtab='pesaje'>" + icon("scale", 14) + "Pesaje rápido</button>"
       + "<button type='button' class='manga-tab-btn' data-mtab='lote'>" + icon("syringe", 14) + "Tratamiento en Lote</button>"
-      + "<button type='button' class='manga-tab-btn' data-mtab='ble'>" + icon("bluetooth", 14) + "Báscula / RFID BLE</button>"
+      + "<button type='button' class='manga-tab-btn' data-mtab='ble'>" + icon("bluetooth", 14) + "Báscula y lector</button>"
       + "</div>";
 
     // Panel 1: Pesaje Rápido
@@ -11774,8 +11774,8 @@
     var vps = d.vps || {};
     var db = d.db || {};
 
-    var h = "<h3>" + icon("settings", 20) + "Servidor VPS & Sistema Ganadería JA</h3>"
-      + "<p class='aviso'>Panel de control ejecutivo y métricas de infraestructura en vivo. Acceso restringido al Propietario (OWNER).</p>";
+    var h = "<h3>" + icon("settings", 20) + "Sistema</h3>"
+      + "<p class='aviso'>Estado del servidor, copias de seguridad, correo y avisos. Solo lo ve el propietario.</p>";
 
     var ramTxt = (vps.ram_pct != null && vps.ram_pct !== "") ? vps.ram_pct + "%" : "—";
     var ramSub = (vps.ram_total_mb) ? "RAM (" + (vps.ram_used_mb || 0) + "/" + vps.ram_total_mb + " MB)" : "RAM VPS";
@@ -15381,8 +15381,8 @@
       var potreroAnim = (f.potrero && f.potrero !== "Sin potrero asignado") ? f.potrero : "";
 
       barraAccionesCampo = "<div class='ficha-acciones-campo' style='margin:10px 0 12px; padding:10px 12px; background:var(--tarjeta-fondo); border:1px solid var(--borde); border-radius:8px;'>"
-        + "<div style='font-size:11px; font-weight:700; color:var(--texto-suave); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; display:flex; align-items:center; gap:6px;'>"
-        + icon("clipboard", 13) + "Acciones Rápidas en Manga / Corral (Prellenado Automático)</div>"
+        + "<div style='font-size:13px; font-weight:700; color:var(--texto-suave); margin-bottom:8px; display:flex; align-items:center; gap:6px;'>"
+        + icon("clipboard", 14) + "Registrar para este animal</div>"
         + "<div style='display:flex; gap:6px; flex-wrap:wrap; align-items:center;'>"
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='pesaje' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar peso en báscula'>" + icon("scale", 14) + "Pesar</button>"
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='palpacion' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Diagnóstico de preñez / tacto'>" + icon("stethoscope", 14) + "Palpar</button>" : "")
@@ -18054,7 +18054,7 @@
     var h = "<div class='ficha-buscador-wrap' style='max-width:760px; margin:0 auto;'>"
       + "<div class='card ficha-buscador-card' style='padding:20px; margin-bottom:16px;'>"
       + "<h3 style='margin:0 0 8px 0; display:flex; align-items:center; gap:8px; font-size:18px; color:var(--verde-marca);'>"
-      + icon("cow", 22) + "Buscar Ficha de Animal</h3>"
+      + icon("cow", 22) + "Buscar ficha del animal</h3>"
       + "<p style='margin:0 0 16px 0; font-size:13.5px; color:var(--texto-suave);'>"
       + "Ingresa el número de arete, RFID, tatuaje o nombre para ver genealogía, pesajes, eventos reproductivos y sanitarios."
       + "</p>"
@@ -18073,9 +18073,9 @@
       + "</div>"
       + "<div class='card' style='padding:16px; margin-bottom:16px;'>"
       + "<h4 style='margin:0 0 8px 0; display:flex; align-items:center; gap:8px; font-size:15px;'>"
-      + icon("camera", 16) + "O identificar mediante Foto / Arete OCR</h4>"
+      + icon("camera", 16) + "O buscar con una foto del arete</h4>"
       + "<p style='margin:0 0 12px 0; font-size:13px; color:var(--texto-suave);'>"
-      + "Si tienes una foto del arete tomada en campo o un lector QR, puedes subirla aquí para lectura inteligente."
+      + "Tome o elija una foto del arete o de su código QR y la app lee el número."
       + "</p>"
       + identPanelHtml()
       + "</div>"
@@ -18498,7 +18498,10 @@
   }
   document.addEventListener("focusin", function (e) {
     if (e.target && e.target.getAttribute && e.target.getAttribute("list")) sugConvertir(e.target);
-    if (sugEsCampo(e.target)) sugMostrar(e.target);
+    // Campo vacío que recibe el foco solo (autofocus al abrir Ficha): no abrir
+    // la lista, que tapaba el botón Buscar y lo demás. Al tocarlo sí se abre
+    // (lo hace el "click" de abajo) y al escribir también.
+    if (sugEsCampo(e.target) && String(e.target.value || "").trim()) sugMostrar(e.target);
   }, true);
   document.addEventListener("input", function (e) {
     if (sugEsCampo(e.target)) sugMostrar(e.target);

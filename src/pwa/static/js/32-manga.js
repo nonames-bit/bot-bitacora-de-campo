@@ -3,9 +3,9 @@
   function renderManga() {
     var h = "<h3>" + icon("corral") + "Manga de Corral — Pesajes y Lotes</h3>";
     h += "<div class='manga-tabs'>"
-      + "<button type='button' class='manga-tab-btn act' data-mtab='pesaje'>" + icon("scale", 14) + "Pesaje Rápido & GMD</button>"
+      + "<button type='button' class='manga-tab-btn act' data-mtab='pesaje'>" + icon("scale", 14) + "Pesaje rápido</button>"
       + "<button type='button' class='manga-tab-btn' data-mtab='lote'>" + icon("syringe", 14) + "Tratamiento en Lote</button>"
-      + "<button type='button' class='manga-tab-btn' data-mtab='ble'>" + icon("bluetooth", 14) + "Báscula / RFID BLE</button>"
+      + "<button type='button' class='manga-tab-btn' data-mtab='ble'>" + icon("bluetooth", 14) + "Báscula y lector</button>"
       + "</div>";
 
     // Panel 1: Pesaje Rápido

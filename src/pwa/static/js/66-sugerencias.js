@@ -147,7 +147,10 @@
   }
   document.addEventListener("focusin", function (e) {
     if (e.target && e.target.getAttribute && e.target.getAttribute("list")) sugConvertir(e.target);
-    if (sugEsCampo(e.target)) sugMostrar(e.target);
+    // Campo vacío que recibe el foco solo (autofocus al abrir Ficha): no abrir
+    // la lista, que tapaba el botón Buscar y lo demás. Al tocarlo sí se abre
+    // (lo hace el "click" de abajo) y al escribir también.
+    if (sugEsCampo(e.target) && String(e.target.value || "").trim()) sugMostrar(e.target);
   }, true);
   document.addEventListener("input", function (e) {
     if (sugEsCampo(e.target)) sugMostrar(e.target);
