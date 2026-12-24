@@ -5371,8 +5371,8 @@ button:active,
 
 /* Registrar: íconos de cada tipo de evento más grandes, para reconocerlos
    de un vistazo sin leer. */
-.cap-tipos-grid .btn-punto .svg-icon { width: 20px; height: 20px; }
-.cap-tipos-grid .btn-punto { min-height: 60px; }
+.cap-tipos-grid .btn-punto .svg-icon { width: 24px; height: 24px; }
+.cap-tipos-grid .btn-punto { min-height: 64px; }
 
 /* Tema Claro: el encabezado es blanco y el nombre del rol salía en blanco
    (no se veía "Propietario"). */
@@ -5400,7 +5400,8 @@ button:active,
 :root[data-theme="dark"] .modulo-item.act .modulo-ico,
 :root[data-theme="dark"] .mapa-btn.act,
 :root[data-theme="dark"] .pestanas .pestana.activa,
-:root[data-theme="dark"] .ind-graf-pill.act {
+:root[data-theme="dark"] .ind-graf-pill.act,
+:root[data-theme="dark"] .btn-punto.act {
   background-color: var(--btn-fondo);
   border-color: var(--btn-fondo);
 }
