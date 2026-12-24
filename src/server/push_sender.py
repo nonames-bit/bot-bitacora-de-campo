@@ -36,6 +36,20 @@ except ImportError:  # pywebpush es una dependencia opcional en dev sin .venv ac
 PUSH_TTL_SEGUNDOS = 24 * 3600
 
 
+def url_con_aviso(url: str, titulo: str, cuerpo: str) -> str:
+    """Le agrega a la dirección del aviso su título y texto (at/ac), para que
+    al tocarlo la app los muestre en pantalla: la notificación desaparece al
+    tocarla y antes no alcanzaba a leerse."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    partes = urlsplit(url or "/")
+    if partes.scheme or partes.netloc or not (partes.path or "/").startswith("/"):
+        return url or "/"
+    q = [(k, v) for k, v in parse_qsl(partes.query, keep_blank_values=True) if k not in ("at", "ac")]
+    q += [("at", (titulo or "")[:200]), ("ac", (cuerpo or "")[:1000])]
+    return urlunsplit(("", "", partes.path or "/", urlencode(q), ""))
+
+
 def vapid_configurado() -> bool:
     """True si hay llaves VAPID y pywebpush disponible para enviar de verdad."""
     return bool(webpush is not None and os.getenv("VAPID_PRIVATE_KEY") and os.getenv("VAPID_CLAIMS_EMAIL"))
@@ -75,6 +89,7 @@ def enviar_push(
         logger.debug("enviar_push: sin VAPID ni Firebase configurados; se omite el envío.")
         return resumen
 
+    url = url_con_aviso(url, titulo, cuerpo)
     priv = os.getenv("VAPID_PRIVATE_KEY", "")
     email = os.getenv("VAPID_CLAIMS_EMAIL", "")
     payload = json.dumps({"titulo": titulo, "cuerpo": cuerpo, "url": url, "tag": tag, "icono": icono,

@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import threading
 import time
 import logging
 from flask import abort, jsonify, request, send_file, send_from_directory, session
@@ -117,6 +118,8 @@ def registrar(app, ctx, h):
             "app_celulares": len(app_cel),
         })
 
+    PRUEBA_ESPERA_SEGUNDOS = 20
+
     @app.post("/api/push/probar")
     def api_push_probar():
         """Envía un push REAL (por el servicio de notificaciones del
@@ -135,14 +138,44 @@ def registrar(app, ctx, h):
             if not tiene_web and not tiene_app:
                 return jsonify({"ok": False, "motivo": "sin_suscripcion",
                                 "error": "Este usuario no tiene ningún celular suscrito. Toque «Activar»."})
-            resumen = push_sender.enviar_push(
-                db_p, "🔔 Prueba de Bitácora JA",
-                "Si ves esto con la app cerrada, los avisos de campo te van a llegar.",
-                url="/", tag="prueba-push", user_ids=[session.get("user_id")], urgente=True,
-            )
         finally:
             db_p.close()
-        return jsonify({"ok": resumen["enviados"] > 0, **resumen})
+        # Espera en el servidor (por defecto 20 s) para que dé tiempo de
+        # cerrar la app y bloquear el celular: así la prueba muestra si
+        # llegan con la app cerrada. Antes llegaba en un segundo, con la app
+        # todavía abierta.
+        cuerpo_json = request.get_json(silent=True) or {}
+        try:
+            espera = max(0, min(60, int(cuerpo_json.get("espera", PRUEBA_ESPERA_SEGUNDOS))))
+        except (TypeError, ValueError):
+            espera = PRUEBA_ESPERA_SEGUNDOS
+        uid = session.get("user_id")
+
+        def _enviar() -> dict:
+            db_e = _db(db_path)
+            try:
+                return push_sender.enviar_push(
+                    db_e, "🔔 Prueba de Bitácora JA",
+                    "Si ves esto con la app cerrada, los avisos de campo te van a llegar.",
+                    url="/", tag="prueba-push", user_ids=[uid], urgente=True,
+                )
+            finally:
+                db_e.close()
+
+        if espera <= 0:
+            resumen = _enviar()
+            return jsonify({"ok": resumen["enviados"] > 0, **resumen})
+
+        def _despues():
+            try:
+                _enviar()
+            except Exception:
+                logger.exception("No se pudo enviar el aviso de prueba")
+
+        hilo = threading.Timer(espera, _despues)
+        hilo.daemon = True
+        hilo.start()
+        return jsonify({"ok": True, "programado": True, "segundos": espera})
 
 
 

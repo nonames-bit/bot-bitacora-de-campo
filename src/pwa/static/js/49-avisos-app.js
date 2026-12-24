@@ -35,6 +35,10 @@
       + "</div>"
       + "<p id='av-resultado' class='cf-estado' hidden></p>";
     if (d.configurado) {
+      h += "<p class='cf-estado'>" + icon("info", 14) + "<span>La prueba sale 20 segundos después de tocarla: "
+        + "cierre la app y bloquee el celular para ver si llega con la app cerrada.</span></p>";
+    }
+    if (d.configurado) {
       h += "<div class='resp-acciones' style='margin-top:10px;'>"
         + "<button type='button' id='av-probar'>" + icon("send", 14) + "Enviarme un aviso de prueba</button>"
         + "<button type='button' class='btn-peligro' id='av-quitar'>" + icon("trash", 14) + "Quitar Firebase</button>"
@@ -85,10 +89,11 @@
     if (bProbar) bProbar.addEventListener("click", function () {
       bProbar.disabled = true;
       fetch("/api/push/probar", { method: "POST" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok && d.programado) { avisoPruebaProgramada(bProbar, d.segundos); return; }
         if (d && d.ok) mostrarToast("Enviado a " + d.enviados + " celular(es). Debe llegar en segundos.", "verde");
         else mostrarToast((d && d.error) || "No se pudo enviar. Abra la app Android en su celular y pruebe otra vez.", "ambar");
-      }).catch(function () { mostrarToast("Sin conexión con el servidor.", "rojo"); })
-        .then(function () { bProbar.disabled = false; });
+        bProbar.disabled = false;
+      }).catch(function () { mostrarToast("Sin conexión con el servidor.", "rojo"); bProbar.disabled = false; });
     });
     var bQuitar = panel.querySelector("#av-quitar");
     if (bQuitar) bQuitar.addEventListener("click", function () {
