@@ -372,6 +372,7 @@
     window.abrirModalBuscarFichaRapida = abrirModalBuscar;
     // Chapeta sucia: elegir el animal por su foto y abrir su ficha.
     bindBuscarPorFoto("input-tag-buscar-rapido", {
+      ancla: document.getElementById("buscar-rapido-fila-arete"),
       alElegir: function (tag) { cerrarModalBuscar(); abrirFichaDesdeTag(tag); }
     });
 
