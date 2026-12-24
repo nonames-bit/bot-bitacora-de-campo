@@ -16,9 +16,9 @@
     }
     var simple = modoPasturasEsSimple();
     var btnModo = "<button type='button' id='btn-toggle-modo-pasturas' class='tema-btn' style='font-size:12px; padding:5px 12px;'>"
-      + (simple ? icon("stethoscope", 14) + "Ver técnico" : "Ver simple") + "</button>";
+      + (simple ? icon("stethoscope", 14) + "Ver más detalle" : "Ver simple") + "</button>";
     var h = "<div class='seccion-head-barra pasturas-head-barra'>"
-      + "<h3>" + icon("grass", 22) + "Pasturas (Voisin &amp; Aforos)</h3>"
+      + "<h3>" + icon("grass", 22) + "Pasturas y potreros</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("pasturas", "Pasturas")
       + btnModo
@@ -28,7 +28,7 @@
     var pron = d.pronostico;
     h += "<h4>" + icon("rain") + "Pronóstico del clima (7 días)</h4>";
     if (!pron || !pron.dias || !pron.dias.length) {
-      h += vacio("Sin pronóstico disponible (requiere al menos un potrero con geometría/coordenadas registradas).");
+      h += vacio("Sin pronóstico todavía. Aparece cuando al menos un potrero tiene su ubicación en el mapa.");
     } else {
       h += "<div style='display:flex; gap:8px; overflow-x:auto; padding-bottom:8px;'>";
       pron.dias.forEach(function (dd) {
@@ -55,7 +55,7 @@
 
     h += "<h4>" + icon("alert") + (simple ? "¿Cómo viene la lluvia?" : "Alerta Temprana de Sequía (SPI)") + "</h4>";
     if (!d.spi_sequia || !d.spi_sequia.length) {
-      h += vacio("Sin cálculo de SPI todavía (se genera en la corrida semanal del job de lluvia satelital).");
+      h += vacio("Todavía no hay datos de lluvia. Se calculan una vez por semana.");
     } else {
       var ETIQUETAS_VENTANA_SPI = { 30: "Último mes", 60: "Últimos 2 meses", 90: "Últimos 3 meses" };
       h += "<div style='display:flex; gap:10px; flex-wrap:wrap;'>";
@@ -995,7 +995,7 @@
       + icon("sparkles", 14) + "Digitalizar Recibo con IA</button>";
 
     var h = "<div class='seccion-head-barra leche-head-barra'>"
-      + "<h3>" + icon("milk", 22) + "Producción de Leche (Total Diario · Finca)</h3>"
+      + "<h3>" + icon("milk", 22) + "Producción de leche</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("leche", "Leche")
       + btnIa
@@ -1076,7 +1076,7 @@
     // 3. Gráfico de Respaldo / Exportación del Servidor
     var tNow = Date.now();
     h += "<details style='margin-bottom:18px;'>"
-      + "<summary style='cursor:pointer; font-size:12.5px; font-weight:600; color:var(--texto-suave); padding:4px 0;'>" + icon("image", 14) + " Ver gráfico generado por servidor (Matplotlib)</summary>"
+      + "<summary style='cursor:pointer; font-size:12.5px; font-weight:600; color:var(--texto-suave); padding:4px 0;'>" + icon("image", 14) + " Ver gráfico como imagen</summary>"
       + "<div class='grafico-wrap' style='margin-top:8px;'><img src='/api/grafico/leche_total?t=" + tNow + "' alt='Gráfico Producción Total de Leche' loading='lazy'></div>"
       + "</details>";
 

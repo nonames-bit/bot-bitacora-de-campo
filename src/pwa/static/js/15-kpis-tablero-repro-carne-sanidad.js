@@ -105,7 +105,7 @@
 
   function renderRepro(d) {
     var h = "<div class='seccion-head-barra repro-head-barra'>"
-      + "<h3>" + icon("sperm", 22) + "Reproducción y Genética</h3>"
+      + "<h3>" + icon("sperm", 22) + "Reproducción</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("reproduccion", "Reproducción")
       + "</div>"
@@ -566,7 +566,7 @@
 
   function renderCarne(d) {
     var h = "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;'>"
-      + "<h3 style='margin:0; display:flex; align-items:center; gap:8px;'>" + icon("scale", 22) + "Carne (Pesajes, Destete &amp; Comportamiento)</h3>"
+      + "<h3 style='margin:0; display:flex; align-items:center; gap:8px;'>" + icon("scale", 22) + "Carne y destete</h3>"
       + "</div>" + erroresHtml(d);
 
     var k = d.kpis || {};

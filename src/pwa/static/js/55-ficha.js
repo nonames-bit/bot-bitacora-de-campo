@@ -217,8 +217,8 @@
       var potreroAnim = (f.potrero && f.potrero !== "Sin potrero asignado") ? f.potrero : "";
 
       barraAccionesCampo = "<div class='ficha-acciones-campo' style='margin:10px 0 12px; padding:10px 12px; background:var(--tarjeta-fondo); border:1px solid var(--borde); border-radius:8px;'>"
-        + "<div style='font-size:11px; font-weight:700; color:var(--texto-suave); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; display:flex; align-items:center; gap:6px;'>"
-        + icon("clipboard", 13) + "Acciones Rápidas en Manga / Corral (Prellenado Automático)</div>"
+        + "<div style='font-size:13px; font-weight:700; color:var(--texto-suave); margin-bottom:8px; display:flex; align-items:center; gap:6px;'>"
+        + icon("clipboard", 14) + "Registrar para este animal</div>"
         + "<div style='display:flex; gap:6px; flex-wrap:wrap; align-items:center;'>"
         + "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='pesaje' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Registrar peso en báscula'>" + icon("scale", 14) + "Pesar</button>"
         + (esHembra ? "<button type='button' class='chip' data-accion='capturar-evento' data-tipo='palpacion' data-tag='" + esc(f.tag) + "' style='cursor:pointer; font-weight:600; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;' title='Diagnóstico de preñez / tacto'>" + icon("stethoscope", 14) + "Palpar</button>" : "")

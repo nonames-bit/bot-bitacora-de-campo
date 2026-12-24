@@ -65,7 +65,7 @@
     var selectAno = "<label style='margin-left:auto;'>Año: <select id='fin-ano'>" + opcionesAno + "</select></label>";
 
     var h = "<div class='seccion-head-barra finanzas-head-barra'>"
-      + "<h3>" + icon("banknote") + "Finanzas: Ingresos, Egresos y Utilidad</h3>"
+      + "<h3>" + icon("banknote") + "Finanzas</h3>"
       + "<div class='head-acciones-fila'>"
       + barraDescargaSeccion("finanzas", "Finanzas")
       + btnGasto

@@ -311,9 +311,9 @@
       + kpiLink(kpi(d.activos, "Activos"), "inventario", null, "Estructura del hato")
       + kpiLink(kpi(d.hembras, "Hembras"), "inventario", null, "Estructura del hato")
       + kpiLink(kpi(d.machos, "Machos"), "inventario", null, "Estructura del hato")
-      + kpiLink(kpi(d.partos_7d, "Partos 7d", d.partos_7d > 0 ? "alerta" : ""), "repro", "partos")
-      + kpiLink(kpi(d.celos_7d, "Celos 7d"), "repro", "celos") + kpiLink(kpi(d.servicios_7d, "Serv. 7d"), "repro", "palpar")
-      + kpiLink(kpi(d.retiros_activos, "Retiros", d.retiros_activos > 0 ? "alerta" : ""), "sanidad", "tratamientos") + "</div>";
+      + kpiLink(kpi(d.partos_7d, "Partos (7 días)", d.partos_7d > 0 ? "alerta" : ""), "repro", "partos")
+      + kpiLink(kpi(d.celos_7d, "Celos (7 días)"), "repro", "celos") + kpiLink(kpi(d.servicios_7d, "Servicios (7 días)"), "repro", "palpar")
+      + kpiLink(kpi(d.retiros_activos, "En retiro", d.retiros_activos > 0 ? "alerta" : ""), "sanidad", "tratamientos") + "</div>";
     h += erroresHtml(d);
     h += renderTareasHoy(d.tareas_conteos, d.datos_revisar_n);
     h += renderTareasAsignadasTablero(d.tareas_asignadas, d.tareas_realizadas_hoy);
@@ -330,10 +330,10 @@
     var esOwnerTab = window.__usuarioActual && (window.__usuarioActual.rol === "OWNER");
     h += "<div class='card' id='card-eventos-tablero' style='padding:16px; margin-top:16px; margin-bottom:16px;'>"
       + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;'>"
-      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("calendar", 17) + "Últimos Eventos de la Finca</h4>"
+      + "<h4 style='margin:0; display:flex; align-items:center; gap:6px;'>" + icon("calendar", 17) + "Últimos eventos</h4>"
       + "<span class='meta' id='eventos-tablero-cuenta' style='font-size:12px; font-weight:600;'>" + eventos.length + " eventos recientes</span>"
       + "</div>"
-      + "<p class='aviso' style='margin:4px 0 12px 0; font-size:12.5px;'>Registro cronológico de actividad del hato. Toca cualquier arete o cría para abrir su ficha técnica inmediata.</p>"
+      + "<p class='aviso' style='margin:4px 0 12px 0; font-size:12.5px;'>Lo último que se registró en la finca. Toque un arete para abrir su ficha.</p>"
       + htmlBuscadorEventos();
 
     h += "<div id='eventos-tablero-cuerpo'>";
@@ -369,10 +369,10 @@
   function tablaEventosTablero(eventos, esOwner, limiteVisible) {
     var h = "<div class='tabla-scroll tabla-eventos'><table class='tabla-eventos' id='tabla-eventos-tablero'>"
       + "<tr>"
-      + "<th>Tipo Evento</th>"
+      + "<th>Evento</th>"
       + "<th>Fecha</th>"
-      + "<th>Animal / Arete</th>"
-      + "<th>Detalle de la Actividad</th>"
+      + "<th>Animal</th>"
+      + "<th>Detalle</th>"
       + (esOwner ? "<th style='width:36px; text-align:center;'></th>" : "")
       + "</tr>";
     eventos.forEach(function (ev, idxEv) {
@@ -446,10 +446,10 @@
       : (esOwner ? "<td></td>" : "");
 
     return "<tr" + (filaOculta ? " class='fila-evento-extra' style='display:none'" : "") + ">"
-      + "<td data-label='Tipo Evento'>" + chipHtml + "</td>"
+      + "<td data-label='Evento'>" + chipHtml + "</td>"
       + "<td data-label='Fecha'><b style='font-family:var(--font-mono); font-size:12px;'>" + esc(fechaCorta(ev.fecha)) + "</b></td>"
-      + "<td data-label='Animal / Arete'>" + linkAnimal + detalleExtra + "</td>"
-      + "<td data-label='Detalle de la Actividad'>" + descHtml + "</td>"
+      + "<td data-label='Animal'>" + linkAnimal + detalleExtra + "</td>"
+      + "<td data-label='Detalle'>" + descHtml + "</td>"
       + btnBorrarTab
       + "</tr>";
   }

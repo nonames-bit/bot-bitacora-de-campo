@@ -3,8 +3,8 @@
     var vps = d.vps || {};
     var db = d.db || {};
 
-    var h = "<h3>" + icon("settings", 20) + "Servidor VPS & Sistema Ganadería JA</h3>"
-      + "<p class='aviso'>Panel de control ejecutivo y métricas de infraestructura en vivo. Acceso restringido al Propietario (OWNER).</p>";
+    var h = "<h3>" + icon("settings", 20) + "Sistema</h3>"
+      + "<p class='aviso'>Estado del servidor, copias de seguridad, correo y avisos. Solo lo ve el propietario.</p>";
 
     var ramTxt = (vps.ram_pct != null && vps.ram_pct !== "") ? vps.ram_pct + "%" : "—";
     var ramSub = (vps.ram_total_mb) ? "RAM (" + (vps.ram_used_mb || 0) + "/" + vps.ram_total_mb + " MB)" : "RAM VPS";
