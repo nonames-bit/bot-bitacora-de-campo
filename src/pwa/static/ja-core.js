@@ -675,15 +675,19 @@
   // Evento de Parto / Maternidad: Vaca Madre (izquierda, silueta con relleno) + Cría (derecha, cabeza de trazo).
   // Combina dos estilos en un mismo <svg> viewBox 24x24: cada <g> fija su propio fill/stroke,
   // independiente del wrapper (que por defecto es trazo/sin relleno para el resto de íconos).
-  var PARTO_HEADS = '<g transform="translate(-2.3, 2.5) scale(0.058)" fill="currentColor" stroke="none">' + COW_BODY_FILL + '</g><g transform="translate(11.5, 8.3) scale(0.48)" fill="none" stroke="currentColor" stroke-width="2.8">' + CALF_HEAD + '</g>';
+  // Vaca grande arriba a la izquierda y cría abajo a la derecha, cada una más
+  // grande que antes (a 16 px las dos cabecitas apretadas no se distinguían).
+  var PARTO_HEADS = '<g transform="translate(-1.6, -0.6) scale(0.066)" fill="currentColor" stroke="none">' + COW_BODY_FILL + '</g><g transform="translate(11.2, 9.8) scale(0.56)" fill="none" stroke="currentColor" stroke-width="2.9">' + CALF_HEAD + '</g>';
   // Evento de Destete: cabeza de cría + flecha (se separa de la madre y se va a levante).
-  var DESTETE_ICON = '<g transform="translate(-2, 4) scale(0.62)">' + CALF_HEAD + '</g><path d="M15 12h6M18 9l3 3-3 3"/>';
+  var DESTETE_ICON = '<g transform="translate(-1.2, 2.2) scale(0.78)" stroke-width="2.4">' + CALF_HEAD + '</g><path d="M16.5 12h5.5M19 9l3 3-3 3"/>';
   function icon(name, size) {
     var s = size || 18;
     // "cow" usa un dibujo de cuerpo completo con relleno (viewBox/estilo propio);
     // el resto de íconos de vaca (cría, combinado de parto) sigue con trazo Lucide.
     if (name === "cow" || name === "bull") {
-      return '<svg class="svg-icon" viewBox="0 0 256 256" width="' + s + '" height="' + s + '" fill="currentColor" aria-hidden="true" focusable="false" style="display:inline-block; vertical-align:middle; margin-right:6px; position:relative; top:-1px;">' + COW_BODY_FILL + '</svg>';
+      // El toro lleva argolla en la nariz para no confundirlo con la vaca.
+      var argolla = name === "bull" ? '<circle cx="128" cy="232" r="20" fill="none" stroke="currentColor" stroke-width="16"/>' : "";
+      return '<svg class="svg-icon" viewBox="0 0 256 256" width="' + s + '" height="' + s + '" fill="currentColor" aria-hidden="true" focusable="false" style="display:inline-block; vertical-align:middle; margin-right:6px; position:relative; top:-1px;">' + COW_BODY_FILL + argolla + '</svg>';
     }
     var paths = {
       calf: CALF_HEAD,
@@ -702,8 +706,11 @@
       eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
       alert: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
       rain: '<path d="M17 10a5 5 0 0 0-10 0 4 4 0 0 0 0 8h10a4 4 0 0 0 0-8zm-8 10l-1 2m4-2l-1 2m4-2l-1 2"/>',
-      gauge: '<path d="M3 12a9 9 0 0 1 15 0"/><path d="M12 12L9 9"/>',
-      nitrogen: '<path d="M12 2a5 5 0 0 0-5 5v5H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2V7a5 5 0 0 0-5-5z"/>',
+      gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+      // Termo de nitrógeno: tapa, cuello, cuerpo y copo de frío (antes parecía un candado).
+      nitrogen: '<path d="M9.5 2h5v3h-5z"/><path d="M8.5 5h7v1.6c2.2 1 3.5 2.9 3.5 5.4v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8c0-2.5 1.3-4.4 3.5-5.4z"/><path d="M12 12.5v6M9.4 14l5.2 3M14.6 14l-5.2 3"/>',
+      // Secado: botella de leche tachada (distinto del de Leche).
+      secado: '<path d="M8 2h8"/><path d="M9 2v2.8a4 4 0 0 1-.7 2.2l-.6 1A4 4 0 0 0 7 10.2V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9.8a4 4 0 0 0-.7-2.2l-.6-1A4 4 0 0 1 15 4.8V2"/><path d="M3 21 21 3"/>',
       camera: '<path d="M4 8a2 2 0 0 1 2-2h1.2l1-1.6A1 1 0 0 1 9 4h6a1 1 0 0 1 .8.4L16.8 6H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
       scale: '<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>', // Lucide scale (balanza romana) — perfecto para pesajes
       weight: '<circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/>',

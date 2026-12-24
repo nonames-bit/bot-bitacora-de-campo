@@ -87,17 +87,17 @@
       { id: "parto", nom: "Parto", ico: "cowCalf" },
       { id: "pesaje", nom: "Pesaje", ico: "scale" },
       { id: "palpacion", nom: "Tacto / Palpación", ico: "stethoscope" },
-      { id: "pajuela", nom: "Stock Pajillas", ico: "sperm" },
-      { id: "nitrogeno", nom: "Recarga Nitrógeno", ico: "snowflake" },
-      { id: "tratamiento", nom: "Tratamiento", ico: "syringe" },
+      { id: "pajuela", nom: "Stock Pajillas", ico: "pajillas" },
+      { id: "nitrogeno", nom: "Recarga Nitrógeno", ico: "nitrogen" },
+      { id: "tratamiento", nom: "Tratamiento", ico: "pill" },
       { id: "traslado", nom: "Traslado", ico: "truck" },
       { id: "destete", nom: "Destete", ico: "destete" },
-      { id: "secado", nom: "Secado", ico: "milk" },
+      { id: "secado", nom: "Secado", ico: "secado" },
       { id: "manejo", nom: "Manejo / Vacuna", ico: "syringe" },
       { id: "celo", nom: "Celo", ico: "flame" },
       { id: "servicio", nom: "Servicio / IA", ico: "sperm" },
       { id: "leche", nom: "Leche", ico: "milk" },
-      { id: "venta", nom: "Venta Animal", ico: "receipt" },
+      { id: "venta", nom: "Venta Animal", ico: "tag" },
       { id: "muerte", nom: "Muerte / Baja", ico: "cowSkull" },
       { id: "gasto", nom: "Ingreso / Gasto", ico: "banknote" },
       { id: "tarea", nom: "Asignar Tarea", ico: "calendar" }
@@ -363,7 +363,7 @@
         + "<label>Procedencia / Casa Genética: <input id='cap-paj-procedencia' placeholder='ej. Ciale, Semex, Ganadería El Oasis' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Notas adicionales: <input id='cap-notas' placeholder='ej. Registro Asocebú 89123' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
     } else if (tipo === "nitrogeno") {
-      h += "<div class='aviso' style='margin:2px 0 8px;'>" + icon("snowflake", 14) + "Registro de recarga de nitrógeno líquido en termo criogénico para mantener la viabilidad del semen.</div>"
+      h += "<div class='aviso' style='margin:2px 0 8px;'>" + icon("nitrogen", 14) + "Registro de recarga de nitrógeno líquido en termo criogénico para mantener la viabilidad del semen.</div>"
         + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
         + "<div style='flex:1;'><label>Intervalo de autonomía (días estimados): <input type='number' min='1' max='90' id='cap-nitr-intervalo' value='21' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<div style='flex:1;'><label>Próxima recarga calculada: <input type='date' id='cap-nitr-prox' readonly style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte); background:var(--fondo-card); font-weight:700;'></label></div>"

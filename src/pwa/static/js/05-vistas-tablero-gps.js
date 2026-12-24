@@ -400,7 +400,7 @@
     } else if (tipo === "DESTETE") {
       chipHtml = "<span class='chip verde' style='font-weight:700;'>" + icon("destete", 13) + " Destete</span>";
     } else if (tipo === "SECADO") {
-      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("milk", 13) + " Secado</span>";
+      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("secado", 13) + " Secado</span>";
     } else if (tipo === "PAUSA_ORDENO") {
       chipHtml = "<span class='chip ambar' style='font-weight:700;'>" + icon("milk", 13) + " Pausa ordeño</span>";
     } else if (tipo === "REANUDAR_ORDENO") {
