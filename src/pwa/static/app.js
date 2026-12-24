@@ -1160,13 +1160,14 @@
 
   function enviarEventoLt(tipo, payload) {
     var fecha = new Date().toISOString().slice(0, 10);
-    if (navigator.onLine === false) return encolarOffline(tipo, payload, fecha);
-    return fetch("/api/sync", {
+    var idLocal = nuevoIdLocal();
+    if (navigator.onLine === false) return encolarOffline(tipo, payload, fecha, idLocal);
+    return fetchConLimite("/api/sync", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventos: [{ tipo: tipo, payload: payload, fecha: fecha }] })
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!(res.ok && res.procesados > 0)) return encolarOffline(tipo, payload, fecha);
-    }).catch(function () { return encolarOffline(tipo, payload, fecha); });
+      body: JSON.stringify({ eventos: [{ tipo: tipo, payload: payload, fecha: fecha, id_local: idLocal }] })
+    }, 12000).then(function (r) { return r.json(); }).then(function (res) {
+      if (!(res.ok && res.procesados > 0)) return encolarOffline(tipo, payload, fecha, idLocal);
+    }).catch(function () { return encolarOffline(tipo, payload, fecha, idLocal); });
   }
 
   function ltMarcarHecha(fila, texto) {
@@ -3286,12 +3287,12 @@
       if (!regs.length) { mostrarToast("Anote los litros de al menos una vaca.", "ambar"); return; }
       var b = this, fecha = document.getElementById("control-fecha").value;
       b.disabled = true;
-      var ev = { tipo: "control_leche", payload: { registros: regs }, fecha: fecha };
-      var envio = navigator.onLine === false ? encolarOffline(ev.tipo, ev.payload, fecha)
-        : fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventos: [ev] }) })
+      var ev = { tipo: "control_leche", payload: { registros: regs }, fecha: fecha, id_local: nuevoIdLocal() };
+      var envio = navigator.onLine === false ? encolarOffline(ev.tipo, ev.payload, fecha, ev.id_local)
+        : fetchConLimite("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventos: [ev] }) }, 15000)
           .then(function (r) { return r.json(); })
-          .then(function (res) { if (!(res.ok && res.procesados > 0)) return encolarOffline(ev.tipo, ev.payload, fecha); })
-          .catch(function () { return encolarOffline(ev.tipo, ev.payload, fecha); });
+          .then(function (res) { if (!(res.ok && res.procesados > 0)) return encolarOffline(ev.tipo, ev.payload, fecha, ev.id_local); })
+          .catch(function () { return encolarOffline(ev.tipo, ev.payload, fecha, ev.id_local); });
       Promise.resolve(envio).then(function () {
         mostrarToast("Control guardado: " + regs.length + " vacas.", "verde");
         vibrarConfirmacion();
@@ -6761,11 +6762,24 @@
           completado_por: (inpAckPor && inpAckPor.value || "").trim(),
           foto_base64: _ackFotoB64 || null
         };
-        fetch("/api/agenda/recordatorio/" + encodeURIComponent(rid) + "/completar", {
+        // Sin señal (o si la señal no alcanza) la tarea queda marcada en el
+        // celular y se envía sola, con su foto, cuando vuelva la señal.
+        var urlAck = "/api/agenda/recordatorio/" + encodeURIComponent(rid) + "/completar";
+        function guardarAckSinSenal() {
+          encolarPeticion(urlAck, payloadAck, "Tarea \"" + ((txtAckInfo && txtAckInfo.textContent) || "").trim().slice(0, 60) + "\"").then(function () {
+            marcarTareaHechaSinSenal(rid);
+            if (btnConf) btnConf.disabled = false;
+            cerrarModalAck();
+            mostrarToast("Tarea guardada sin señal: se envía al volver la señal", "ambar");
+            vibrarConfirmacion();
+          });
+        }
+        if (navigator.onLine === false) { guardarAckSinSenal(); return; }
+        fetchConLimite(urlAck, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payloadAck)
-        }).then(function (r) { return r.json(); })
+        }, 25000).then(function (r) { return r.json(); })
           .then(function (res) {
             if (btnConf) btnConf.disabled = false;
             if (res && res.ok) {
@@ -6777,10 +6791,7 @@
             } else {
               if (fbAck) fbAck.innerHTML = "<span style='color:var(--rojo-alerta);'>" + icon("xCircle", 14) + esc((res && res.error) || "Error al completar.") + "</span>";
             }
-          }).catch(function (err) {
-            if (btnConf) btnConf.disabled = false;
-            if (fbAck) fbAck.innerHTML = "<span style='color:var(--rojo-alerta);'>" + icon("xCircle", 14) + "Error de conexión: " + esc(err.message || err) + "</span>";
-          });
+          }).catch(function () { guardarAckSinSenal(); });
       });
     }
     var estadoEl = document.getElementById("push-estado-txt");
@@ -7192,13 +7203,26 @@
   }
   /* "Mis tareas" del operario: arriba de Registrar, que es su pantalla de
      inicio. Se guarda la última lista en el celular para verla sin señal;
-     marcarla hecha (con foto) sí necesita conexión. */
+     marcarla hecha (con foto) sin señal queda guardado y se envía solo. */
   var CLAVE_MIS_TAREAS = "mis_tareas_cache";
   function _leerMisTareas() {
     try { return JSON.parse(localStorage.getItem(CLAVE_MIS_TAREAS) || "null"); } catch (e) { return null; }
   }
+  // Tareas marcadas hechas sin señal (esperando para enviarse).
+  var CLAVE_TAREAS_SIN_SENAL = "tareas_hechas_sin_senal";
+  function _tareasSinSenal() {
+    try { return JSON.parse(localStorage.getItem(CLAVE_TAREAS_SIN_SENAL) || "[]") || []; } catch (e) { return []; }
+  }
+  function marcarTareaHechaSinSenal(id) {
+    var l = _tareasSinSenal();
+    if (l.indexOf(String(id)) === -1) l.push(String(id));
+    try { localStorage.setItem(CLAVE_TAREAS_SIN_SENAL, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ }
+    var box = document.getElementById("mis-tareas-op");
+    if (box) box.innerHTML = htmlMisTareas(_leerMisTareas());
+  }
   function htmlMisTareas(tareas) {
     if (tareas === null) return "";
+    var hechasSinSenal = _tareasSinSenal();
     var h = "<div class='card mis-tareas'>"
       + "<div class='mis-tareas-tit'>" + icon("clipboard", 18) + "<b>Mis tareas</b>"
       + (tareas.length ? "<span class='chip ambar'>" + tareas.length + "</span>" : "<span class='chip verde'>Al día</span>")
@@ -7215,8 +7239,10 @@
         + (t.creado_por_nombre ? "<small>De " + esc(t.creado_por_nombre) + "</small>" : "")
         + "</div>"
         + "<div class='mis-tareas-msg'>" + esc(t.mensaje || "—") + "</div>"
-        + "<button type='button' class='btn-guardar-manga btn-rec-completar' data-rec-id='" + esc(t.id) + "' data-rec-msg='" + esc(t.mensaje || "") + "' data-rec-asig='" + esc(t.asignado_a || "") + "' data-rec-de='" + esc(t.creado_por_nombre || "") + "'>"
-        + icon("camera", 16) + "Marcar hecha con foto</button>"
+        + (hechasSinSenal.indexOf(String(t.id)) !== -1
+          ? "<span class='chip ambar'>" + icon("save", 12) + "Hecha · se envía al volver la señal</span>"
+          : "<button type='button' class='btn-guardar-manga btn-rec-completar' data-rec-id='" + esc(t.id) + "' data-rec-msg='" + esc(t.mensaje || "") + "' data-rec-asig='" + esc(t.asignado_a || "") + "' data-rec-de='" + esc(t.creado_por_nombre || "") + "'>"
+            + icon("camera", 16) + "Marcar hecha con foto</button>")
         + "</div>";
     });
     return h + "</div>";
@@ -7229,6 +7255,11 @@
     }).then(function (d) {
       var tareas = (d && d.tareas) || [];
       try { localStorage.setItem(CLAVE_MIS_TAREAS, JSON.stringify(tareas)); } catch (e) { /* sin almacenamiento */ }
+      // Las que ya llegaron al servidor dejan de estar pendientes.
+      if (!(d && d._offline)) {
+        var ids = tareas.map(function (t) { return String(t.id); });
+        try { localStorage.setItem(CLAVE_TAREAS_SIN_SENAL, JSON.stringify(_tareasSinSenal().filter(function (x) { return ids.indexOf(x) !== -1; }))); } catch (e2) { /* noop */ }
+      }
       var box = document.getElementById("mis-tareas-op");
       if (box) box.innerHTML = htmlMisTareas(tareas);
     }).catch(function () { /* sin señal: queda la última lista guardada */ });
@@ -9260,11 +9291,25 @@
         return;
       }
       if (!window.confirm("¿Mover TODOS los animales activos de \"" + origen + "\" a \"" + destino + "\"?")) return;
+      var cuerpoMasivo = { potrero_origen: origen, potrero_destino: destino, motivo: motivo, fecha: fecha };
+      // Sin señal (o si la señal no alcanza): queda guardado y se mueve el
+      // lote cuando vuelva la señal, con la fecha de hoy.
+      function guardarMasivoSinSenal() {
+        encolarPeticion("/api/traslado/masivo", cuerpoMasivo, "Mover " + origen + " a " + destino).then(function () {
+          if (feed) feed.innerHTML = "<div class='chip ambar' style='font-size:14px; padding:8px 12px; white-space:normal; max-width:100%;'>" + icon("save", 14)
+            + "Guardado sin señal: los animales de " + esc(origen) + " pasan a " + esc(destino) + " cuando vuelva la señal.</div>";
+          mostrarToast("Guardado sin señal, se envía al volver la señal", "ambar");
+          var formEl0 = document.getElementById("form-captura");
+          if (formEl0) formEl0.reset();
+          refrescarCamposCap();
+        });
+      }
+      if (navigator.onLine === false) { guardarMasivoSinSenal(); return; }
       if (feed) feed.innerHTML = "<div class='chip ambar' style='font-size:14px; padding:8px 12px;'>" + icon("hourglass", 14) + "Moviendo animales...</div>";
-      fetch("/api/traslado/masivo", {
+      fetchConLimite("/api/traslado/masivo", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ potrero_origen: origen, potrero_destino: destino, motivo: motivo, fecha: fecha }),
-      }).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
+        body: JSON.stringify(cuerpoMasivo),
+      }, 15000).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
         .then(function (res) {
           if (res.status >= 200 && res.status < 300 && res.body.ok) {
             enviarTelemetriaSilenciosa("captura_traslado_masivo");
@@ -9283,9 +9328,7 @@
           } else if (feed) {
             feed.innerHTML = "<div class='chip rojo' style='font-size:14px; padding:8px 12px;'>" + icon("xCircle", 14) + esc((res.body && res.body.error) || "No se pudo mover el lote.") + "</div>";
           }
-        }).catch(function (err) {
-          if (feed) feed.innerHTML = "<div class='chip rojo' style='font-size:14px; padding:8px 12px;'>" + icon("xCircle", 14) + esc(err && err.message || err) + "</div>";
-        });
+        }).catch(function () { guardarMasivoSinSenal(); });
     }
 
     refrescarCamposCap();
@@ -9551,9 +9594,9 @@
           enviarTelemetriaSilenciosa("captura_" + _tipoCapturaActual);
           var fotoTxt = payload.foto_base64 ? " " + icon("camera", 14) + "(con foto adjunta)" : "";
           if (feed) {
-            feed.innerHTML = "<div class='chip " + (online ? "verde" : "ambar") + "' style='font-size:14px; padding:8px 12px;'>"
+            feed.innerHTML = "<div class='chip " + (online ? "verde" : "ambar") + "' style='font-size:14px; padding:8px 12px; white-space:normal; max-width:100%;'>"
               + (enRevision ? "Enviado. Queda por revisar: se registra cuando el administrador lo apruebe."
-                : online ? icon("checkCircle", 14) + "Evento" + fotoTxt + " registrado en el servidor." : icon("save", 14) + "Evento" + fotoTxt + " guardado en cola local offline (se enviará al volver la señal).") + "</div>";
+                : online ? icon("checkCircle", 14) + "Evento" + fotoTxt + " registrado en el servidor." : icon("save", 14) + "Guardado en el celular" + fotoTxt + ". Se envía solo cuando vuelva la señal.") + "</div>";
             if (!enRevision && _tipoCapturaActual === "parto" && (!payload.tipo_evento || payload.tipo_evento === "PARTO" || payload.tipo_evento === "GEMELAR")
                 && !(payload.tipo_evento === "PARTO" && payload.estado_cria === "MUERTO")) {
               var vMadre = payload.vaca_tag || "";
@@ -9605,25 +9648,30 @@
         }
 
         function enviarRegistro() {
+          // Mismo id_local en el envío directo y en la cola: si la señal
+          // débil cortó la respuesta pero el registro sí llegó, el servidor
+          // no lo guarda dos veces al reenviarlo.
+          var idLocal = nuevoIdLocal();
           if (navigator.onLine === false) {
-            encolarOffline(tipoEnvio, payload, fecha).then(function () {
+            encolarOffline(tipoEnvio, payload, fecha, idLocal).then(function () {
               mostrarExito(false);
             });
             return;
           }
 
-          fetch("/api/sync", {
+          if (feed) feed.innerHTML = "<div class='chip ambar' style='font-size:14px; padding:8px 12px;'>" + icon("hourglass", 14) + "Guardando…</div>";
+          fetchConLimite("/api/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ eventos: [{ tipo: tipoEnvio, payload: payload, fecha: fecha }] })
-          }).then(function (r) { return r.json(); })
+            body: JSON.stringify({ eventos: [{ tipo: tipoEnvio, payload: payload, fecha: fecha, id_local: idLocal }] })
+          }, payload.foto_base64 ? 25000 : 12000).then(function (r) { return r.json(); })
             .then(function (res) {
               if (res.ok && res.procesados > 0) mostrarExito(true, res.en_revision > 0);
               else {
-                encolarOffline(tipoEnvio, payload, fecha).then(function () { mostrarExito(false); });
+                encolarOffline(tipoEnvio, payload, fecha, idLocal).then(function () { mostrarExito(false); });
               }
             }).catch(function () {
-              encolarOffline(tipoEnvio, payload, fecha).then(function () { mostrarExito(false); });
+              encolarOffline(tipoEnvio, payload, fecha, idLocal).then(function () { mostrarExito(false); });
             });
         }
 
@@ -14447,7 +14495,30 @@
     });
   }
 
-  function encolarOffline(tipo, payload, fecha) {
+  function nuevoIdLocal() {
+    return "loc_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
+  }
+
+  // fetch con tiempo máximo: con señal débil una petición puede quedarse
+  // colgada minutos. Pasado el tiempo se rechaza y el registro va a la cola
+  // (el servidor descarta duplicados por id_local, así que si sí alcanzó a
+  // llegar no se guarda dos veces).
+  function fetchConLimite(url, opciones, ms) {
+    opciones = opciones || {};
+    var ctrl = window.AbortController ? new AbortController() : null;
+    if (ctrl) opciones.signal = ctrl.signal;
+    return new Promise(function (resolve, reject) {
+      var reloj = setTimeout(function () {
+        if (ctrl) { try { ctrl.abort(); } catch (e) { /* noop */ } }
+        reject(new Error("La señal está muy débil (sin respuesta)."));
+      }, ms || 15000);
+      fetch(url, opciones).then(function (r) { clearTimeout(reloj); resolve(r); },
+        function (err) { clearTimeout(reloj); reject(err); });
+    });
+  }
+
+  // idLocal: el mismo con que ya se intentó enviar directo (si se intentó).
+  function encolarOffline(tipo, payload, fecha, idLocal) {
     return abrirDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction("outbox", "readwrite");
@@ -14456,7 +14527,7 @@
           tipo: tipo,
           payload: payload || {},
           fecha: fecha || new Date().toISOString().slice(0, 10),
-          id_local: "loc_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
+          id_local: idLocal || nuevoIdLocal(),
           creado_en: new Date().toISOString()
         };
         var req = store.add(ev);
@@ -14469,6 +14540,13 @@
     }).catch(function (err) {
       console.warn("Fallo encolar offline:", err);
     });
+  }
+
+  // Acciones que no van por /api/sync (mover un potrero completo, completar
+  // una tarea asignada): se guardan tal cual y al volver la señal se envían
+  // a su misma dirección. "desc" es lo que se le muestra a la persona.
+  function encolarPeticion(url, cuerpo, desc) {
+    return encolarOffline("__post", { url: url, cuerpo: cuerpo || {}, desc: desc || "" });
   }
 
   function obtenerColaOffline() {
@@ -14518,7 +14596,85 @@
     });
   }
 
+  // Envío de la cola: de a pocos (máx. 10 registros o ~1,5 MB por envío,
+  // porque las fotos pesan) para que con señal débil no se caiga todo el
+  // paquete. Lo que el servidor confirma sale de la cola; si la red falla,
+  // se para y se reintenta en el siguiente minuto.
+  var _sincronizando = false;
+  var LOTE_MAX = 10, LOTE_BYTES = 1500000;
+
+  function _lotesSync(eventos) {
+    var lotes = [], actual = [], bytes = 0;
+    eventos.forEach(function (ev) {
+      var tam = 0;
+      try { tam = JSON.stringify(ev).length; } catch (e) { tam = 0; }
+      if (actual.length && (actual.length >= LOTE_MAX || bytes + tam > LOTE_BYTES)) {
+        lotes.push(actual); actual = []; bytes = 0;
+      }
+      actual.push(ev); bytes += tam;
+    });
+    if (actual.length) lotes.push(actual);
+    return lotes;
+  }
+
+  function _enviarLote(lote, total) {
+    return fetchConLimite("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventos: lote })
+    }, 60000).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (res) {
+      // Solo se borran de la cola local los eventos que el servidor
+      // confirmó explícitamente (ids_ok, correlacionado por id_local) --
+      // antes se borraba TODA la cola con un simple HTTP 200, aunque un
+      // evento individual hubiera fallado (ej. tag inexistente): ese
+      // evento desaparecía de la cola sin haberse guardado, una pérdida
+      // de datos de campo silenciosa (peor aún en la sincronización
+      // automática en segundo plano, sin aviso visible).
+      var okSet = {};
+      (res.ids_ok || []).forEach(function (idl) { okSet[idl] = true; });
+      var idsBorrar = lote.filter(function (x) { return okSet[x.id_local]; }).map(function (x) { return x.id; });
+      total.procesados += res.procesados || 0;
+      total.en_revision += res.en_revision || 0;
+      total.pendientes += lote.length - idsBorrar.length;
+      (res.errores || []).forEach(function (e) { total.errores.push(e); });
+      return eliminarDeColaOffline(idsBorrar);
+    });
+  }
+
+  // Una acción guardada con encolarPeticion. 2xx: hecha. 4xx (la tarea ya
+  // estaba hecha, el potrero no existe...): reintentar no la arregla, sale
+  // de la cola con el aviso. 401 (sesión vencida), 429 y 5xx: se reintenta.
+  function _enviarPeticion(item, total) {
+    var p = item.payload || {};
+    return fetchConLimite(p.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(p.cuerpo || {})
+    }, 60000).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) {
+        if (r.status === 401 || r.status === 429 || r.status >= 500) {
+          total.pendientes++;
+          return;
+        }
+        if (r.ok && b.ok !== false) {
+          total.procesados++;
+          if (b.en_revision) total.en_revision++;
+        } else {
+          total.errores.push((p.desc ? p.desc + ": " : "") + (b.error || ("no se pudo (HTTP " + r.status + ")")));
+        }
+        return eliminarDeColaOffline([item.id]);
+      });
+    });
+  }
+
   function sincronizarColaOffline(mostrarAviso) {
+    if (_sincronizando) {
+      if (mostrarAviso) mostrarToast("Ya se están enviando los pendientes…", "ambar");
+      return;
+    }
     obtenerColaOffline().then(function (lista) {
       if (!lista || !lista.length) {
         if (mostrarAviso) alert("No hay eventos pendientes por sincronizar en la cola local.");
@@ -14528,53 +14684,71 @@
         if (mostrarAviso) alert("Sin conexión a internet. Los " + lista.length + " eventos se sincronizarán al recuperar la señal.");
         return;
       }
+      _sincronizando = true;
       var btnSync = document.getElementById("btn-sync");
       if (btnSync) btnSync.classList.add("girando");
       var menuBtnSync = document.getElementById("menu-btn-sync");
       if (menuBtnSync) menuBtnSync.classList.add("girando");
 
-      fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventos: lista })
-      }).then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      }).then(function (res) {
+      var eventos = lista.filter(function (x) { return x.tipo !== "__post"; });
+      var peticiones = lista.filter(function (x) { return x.tipo === "__post"; });
+      var pasos = _lotesSync(eventos).map(function (lote) { return function (t) { return _enviarLote(lote, t); }; })
+        .concat(peticiones.map(function (it) { return function (t) { return _enviarPeticion(it, t); }; }));
+      var total = { procesados: 0, en_revision: 0, pendientes: 0, errores: [], fallo: null };
+      var i = 0;
+      function siguiente() {
+        if (i >= pasos.length) return Promise.resolve();
+        var paso = pasos[i++];
+        return paso(total).then(siguiente);
+      }
+      siguiente().catch(function (err) {
+        // Se cayó la red a mitad: lo que no alcanzó a salir sigue en la cola.
+        total.fallo = err;
+      }).then(function () {
+        _sincronizando = false;
         if (btnSync) btnSync.classList.remove("girando");
         if (menuBtnSync) menuBtnSync.classList.remove("girando");
-
-        // Solo se borran de la cola local los eventos que el servidor
-        // confirmó explícitamente (ids_ok, correlacionado por id_local) --
-        // antes se borraba TODA la cola con un simple HTTP 200, aunque un
-        // evento individual hubiera fallado (ej. tag inexistente): ese
-        // evento desaparecía de la cola sin haberse guardado, una pérdida
-        // de datos de campo silenciosa (peor aún en la sincronización
-        // automática en segundo plano, sin aviso visible).
-        var okSet = {};
-        (res.ids_ok || []).forEach(function (idl) { okSet[idl] = true; });
-        var idsBorrar = lista.filter(function (x) { return okSet[x.id_local]; })
-          .map(function (x) { return x.id; });
-        var pendientes = lista.length - idsBorrar.length;
-        eliminarDeColaOffline(idsBorrar).then(function () {
-          if (mostrarAviso) {
-            var msg = "Sincronizados " + (res.procesados || 0) + " eventos con éxito.";
-            if (res.en_revision > 0) msg += "\n" + res.en_revision + " quedaron por revisar: se registran cuando el administrador los apruebe.";
-            if (pendientes > 0) msg += "\n" + pendientes + " evento(s) no se pudieron guardar y siguen en la cola local.";
-            if (res.errores && res.errores.length) {
-              msg += "\nAvisos: " + res.errores.join("; ");
-            }
-            alert(msg);
-          } else if (pendientes > 0) {
-            console.warn("Sincronización en segundo plano: " + pendientes + " evento(s) siguen en cola.", res.errores);
+        return obtenerColaOffline();
+      }).then(function (resto) {
+        var quedan = (resto || []).length;
+        if (mostrarAviso) {
+          var msg = total.procesados ? "Sincronizados " + total.procesados + " eventos con éxito." : "";
+          if (total.en_revision > 0) msg += "\n" + total.en_revision + " quedaron por revisar: se registran cuando el administrador los apruebe.";
+          if (total.fallo) msg += "\nLa señal se cortó a mitad del envío. Quedan " + quedan + " por enviar; se reintenta solo cada minuto.";
+          else if (quedan > 0) msg += "\n" + quedan + " evento(s) no se pudieron guardar y siguen en la cola local.";
+          if (total.errores.length) msg += "\nAvisos: " + total.errores.join("; ");
+          alert(msg.replace(/^\n/, "") || "No se pudo enviar. Se reintenta solo cada minuto.");
+        } else {
+          if (total.procesados > 0) mostrarToast("Se enviaron " + total.procesados + " registro(s) guardados sin señal", "verde");
+          // Lo que el servidor rechazó (potrero que no existe, tarea ya
+          // hecha...) no se reintenta: se avisa para que no pase callado.
+          if (total.errores.length) {
+            console.warn("Sincronización en segundo plano:", total.errores);
+            setTimeout(function () {
+              mostrarToast("No se pudo guardar: " + total.errores.join("; ").slice(0, 160), "rojo");
+            }, total.procesados > 0 ? 3500 : 0);
           }
+        }
+        if (total.procesados > 0) {
           actualizarBadges();
           if (actual !== "manga" && actual !== "captura") cargar(false);
-        });
-      }).catch(function (err) {
-        if (mostrarAviso) alert("Error al sincronizar con el servidor: " + err.message);
+        }
       });
     });
+  }
+
+  // Reintento automático: cada minuto, al abrir la app y al volver a ella,
+  // mientras haya pendientes. Antes solo se enviaban cuando el celular
+  // pasaba de "sin red" a "con red"; con señal que va y viene eso casi no
+  // pasa y los registros se quedaban en el celular.
+  function iniciarEnvioAutomatico() {
+    function intentar() {
+      if (document.hidden || navigator.onLine === false || _sincronizando) return;
+      obtenerColaOffline().then(function (l) { if (l.length) sincronizarColaOffline(false); });
+    }
+    setTimeout(intentar, 4000);
+    setInterval(intentar, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(intentar, 1500); });
   }
 
   function setupSyncOffline() {
@@ -14772,6 +14946,194 @@
     });
   }
 
+  /* ---------- Datos guardados para trabajar sin señal ----------
+     Jaime, 2026-12-23: "hay potreros que no tienen [señal] y no se puede
+     cargar información". Cuando hay señal, la app baja sola (sin tocar
+     nada) lo que se necesita en el potrero:
+       - la lista del hato (arete, nombre, sexo, edad, potrero),
+       - los potreros con sus animales (conteo, Buscar por foto),
+       - el resumen de cada animal activo (lo que sale bajo el arete en
+         Registrar: estado, preñez, ordeño, último peso, cría al pie...),
+       - la foto pequeña de cada animal.
+     Todo queda en la caché "pwa-ja-datos-v1" / "pwa-ja-fotos-v1" del
+     service worker (sw.js), que no se borra al actualizar la app. Se
+     repite cada 6 horas como máximo, o al tocar "Actualizar ahora" en el
+     menú del usuario. Las fotos ya guardadas no se vuelven a bajar. */
+  var CACHE_DATOS_SS = "pwa-ja-datos-v1";
+  var CLAVE_SS = "bitacora_sin_senal";
+  var SS_CADA_MS = 6 * 3600 * 1000;
+  var _ssCorriendo = false;
+  var _ssProgreso = "";
+
+  function _ssLeer() {
+    try { return JSON.parse(localStorage.getItem(CLAVE_SS) || "null"); } catch (e) { return null; }
+  }
+
+  function _ssCuando(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var hora = d.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" });
+    var hoy = new Date();
+    var ayer = new Date(Date.now() - 86400000);
+    if (d.toDateString() === hoy.toDateString()) return "hoy " + hora;
+    if (d.toDateString() === ayer.toDateString()) return "ayer " + hora;
+    return d.toLocaleDateString("es-CO", { day: "numeric", month: "short" }) + " " + hora;
+  }
+
+  function pintarEstadoSinSenal() {
+    var el = document.getElementById("menu-sinsenal-estado");
+    if (!el) return;
+    var btn = document.getElementById("menu-btn-sinsenal");
+    if (btn) btn.disabled = _ssCorriendo;
+    if (_ssCorriendo) { el.textContent = _ssProgreso || "Guardando…"; el.style.color = "var(--color-ambar-txt)"; return; }
+    var st = _ssLeer();
+    if (!st || !st.fecha) {
+      el.textContent = "Todavía no hay datos guardados en este celular.";
+      el.style.color = "var(--color-ambar-txt)";
+      return;
+    }
+    var txt = "Guardado " + _ssCuando(st.fecha) + " · " + (st.animales || 0) + " animales";
+    if (st.fotos != null) txt += " · " + st.fotos + " fotos";
+    if (st.fallos) txt += " (" + st.fallos + " fotos no bajaron)";
+    el.textContent = txt;
+    el.style.color = "var(--texto-suave)";
+  }
+
+  function _ssJson(url) {
+    return fetchConLimite(url, { credentials: "same-origin" }, 90000).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json().then(function (d) {
+        if (d && d._offline) throw new Error("sin señal");
+        return d;
+      });
+    });
+  }
+
+  function _ssRespuesta(datos, ahora) {
+    return new Response(JSON.stringify(datos), {
+      headers: { "Content-Type": "application/json", "X-SW-Stored-At": ahora }
+    });
+  }
+
+  function _ssFotos(urls, cb) {
+    var hechas = 0, fallos = 0, i = 0, enCurso = 0;
+    if (!urls.length) { cb(0, 0); return; }
+    function siguiente() {
+      if (i >= urls.length) {
+        if (enCurso === 0) cb(hechas - fallos, fallos);
+        return;
+      }
+      var u = urls[i++];
+      enCurso++;
+      // La miniatura ya guardada sale de la caché al instante (sw.js).
+      fetchConLimite(u, {}, 30000).then(function (r) { if (!r.ok) fallos++; })
+        .catch(function () { fallos++; })
+        .then(function () {
+          enCurso--;
+          hechas++;
+          _ssProgreso = "Guardando fotos… " + hechas + " de " + urls.length;
+          pintarEstadoSinSenal();
+          siguiente();
+        });
+    }
+    // Tres a la vez: rápido sin ahogar la conexión del campo.
+    siguiente(); siguiente(); siguiente();
+  }
+
+  // manual: viene del botón (avisa al terminar y no mira las 6 horas).
+  function guardarParaSinSenal(manual) {
+    if (_ssCorriendo) return;
+    if (!window.caches || !window.fetch) return;
+    if (navigator.onLine === false) {
+      if (manual) mostrarToast("Necesita señal para guardar los datos.", "ambar");
+      return;
+    }
+    var st = _ssLeer();
+    if (!manual && st && st.fecha && (Date.now() - Date.parse(st.fecha)) < SS_CADA_MS) return;
+    _ssCorriendo = true;
+    _ssProgreso = "Guardando lista del hato…";
+    pintarEstadoSinSenal();
+    var ahora = new Date().toISOString();
+    var cache, potreros, nAnimales = 0;
+    caches.open(CACHE_DATOS_SS).then(function (c) {
+      cache = c;
+      // Lista del hato y potreros. Con "_ss" el service worker va siempre a
+      // la red (no entrega la copia vieja a los 5 s); aquí se guardan bajo
+      // la dirección normal, que es la que piden las pantallas.
+      return Promise.all([_ssJson("/api/buscar?q=&_ss=1"), _ssJson("/api/potreros/listado?_ss=1")]);
+    }).then(function (r) {
+      potreros = r[1] || {};
+      return Promise.all([
+        cache.put(new URL("/api/buscar?q=", location.href).href, _ssRespuesta(r[0], ahora)),
+        cache.put(new URL("/api/potreros/listado", location.href).href, _ssRespuesta(potreros, ahora))
+      ]);
+    }).then(function () {
+      _ssProgreso = "Guardando datos de cada animal…";
+      pintarEstadoSinSenal();
+      return _ssJson("/api/sin-senal/resumenes");
+    }).then(function (d) {
+      // La foto pequeña de cada animal (la misma de Buscar por foto) en vez
+      // de la grande, que no está guardada.
+      var mini = {};
+      ((potreros && potreros.potreros) || []).forEach(function (p) {
+        (p.animales || []).forEach(function (a) { if (a.tag && a.foto) mini[String(a.tag).toUpperCase()] = a.foto; });
+      });
+      var urlsResumen = {};
+      var puestos = ((d && d.animales) || []).map(function (a) {
+        var m = mini[String(a.tag || "").toUpperCase()];
+        if (m) a.foto = m;
+        var url = new URL("/api/animal/" + encodeURIComponent(a.tag) + "/resumen", location.href).href;
+        urlsResumen[url] = true;
+        return cache.put(url, _ssRespuesta(a, ahora));
+      });
+      nAnimales = puestos.length;
+      return Promise.all(puestos).then(function () { return cache.keys(); }).then(function (keys) {
+        // Animales que ya no están activos (vendidos, muertos): fuera.
+        return Promise.all(keys.filter(function (k) {
+          return /\/api\/animal\/[^/]+\/resumen$/.test(new URL(k.url).pathname) && !urlsResumen[k.url];
+        }).map(function (k) { return cache.delete(k); }));
+      });
+    }).then(function () {
+      var urls = [];
+      ((potreros && potreros.potreros) || []).forEach(function (p) {
+        (p.animales || []).forEach(function (a) {
+          fotosLadosAnimal(a).forEach(function (l) { if (l.foto && urls.indexOf(l.foto) === -1) urls.push(l.foto); });
+        });
+      });
+      _ssProgreso = "Guardando fotos…";
+      pintarEstadoSinSenal();
+      return new Promise(function (resolve) {
+        _ssFotos(urls, function (ok, fallos) { resolve({ ok: ok, fallos: fallos }); });
+      });
+    }).then(function (f) {
+      try {
+        localStorage.setItem(CLAVE_SS, JSON.stringify({ fecha: ahora, animales: nAnimales, fotos: f.ok, fallos: f.fallos }));
+      } catch (e) { /* sin almacenamiento */ }
+      _ssCorriendo = false;
+      pintarEstadoSinSenal();
+      if (manual) mostrarToast("Listo: " + nAnimales + " animales y " + f.ok + " fotos guardados para usar sin señal.", "verde");
+    }).catch(function (err) {
+      _ssCorriendo = false;
+      pintarEstadoSinSenal();
+      if (manual) mostrarToast("No se pudo terminar de guardar (" + ((err && err.message) || "sin señal") + "). Se reintenta solo.", "ambar");
+    });
+  }
+
+  function iniciarSinSenal() {
+    var btn = document.getElementById("menu-btn-sinsenal");
+    if (btn && !btn.__bound) {
+      btn.__bound = true;
+      btn.addEventListener("click", function () { guardarParaSinSenal(true); });
+    }
+    pintarEstadoSinSenal();
+    iniciarEnvioAutomatico();
+    // Unos segundos después de abrir, para no competir con la pantalla.
+    setTimeout(function () { guardarParaSinSenal(false); }, 8000);
+    window.addEventListener("online", function () { setTimeout(function () { guardarParaSinSenal(false); }, 5000); });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) setTimeout(function () { guardarParaSinSenal(false); }, 3000);
+    });
+  }
   /* ---------- Ficha con pestañas ---------- */
   var TABS = [
     { id: "general", label: icon("cow") + "General" },
@@ -20149,6 +20511,8 @@
     cargarUsuario().finally(function () {
       arrancarDesdeUrl();
       iniciarHistorial();
+      // Datos y fotos para el potrero sin señal + envío automático de la cola.
+      iniciarSinSenal();
       if (window.__cargarMensajesEquipo) window.__cargarMensajesEquipo();
       // /?chat=<user_id>: viene de tocar el aviso de un mensaje privado.
       var chatDe = null;

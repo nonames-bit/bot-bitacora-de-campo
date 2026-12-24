@@ -966,12 +966,12 @@
       if (!regs.length) { mostrarToast("Anote los litros de al menos una vaca.", "ambar"); return; }
       var b = this, fecha = document.getElementById("control-fecha").value;
       b.disabled = true;
-      var ev = { tipo: "control_leche", payload: { registros: regs }, fecha: fecha };
-      var envio = navigator.onLine === false ? encolarOffline(ev.tipo, ev.payload, fecha)
-        : fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventos: [ev] }) })
+      var ev = { tipo: "control_leche", payload: { registros: regs }, fecha: fecha, id_local: nuevoIdLocal() };
+      var envio = navigator.onLine === false ? encolarOffline(ev.tipo, ev.payload, fecha, ev.id_local)
+        : fetchConLimite("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventos: [ev] }) }, 15000)
           .then(function (r) { return r.json(); })
-          .then(function (res) { if (!(res.ok && res.procesados > 0)) return encolarOffline(ev.tipo, ev.payload, fecha); })
-          .catch(function () { return encolarOffline(ev.tipo, ev.payload, fecha); });
+          .then(function (res) { if (!(res.ok && res.procesados > 0)) return encolarOffline(ev.tipo, ev.payload, fecha, ev.id_local); })
+          .catch(function () { return encolarOffline(ev.tipo, ev.payload, fecha, ev.id_local); });
       Promise.resolve(envio).then(function () {
         mostrarToast("Control guardado: " + regs.length + " vacas.", "verde");
         vibrarConfirmacion();

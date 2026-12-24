@@ -635,11 +635,24 @@
           completado_por: (inpAckPor && inpAckPor.value || "").trim(),
           foto_base64: _ackFotoB64 || null
         };
-        fetch("/api/agenda/recordatorio/" + encodeURIComponent(rid) + "/completar", {
+        // Sin señal (o si la señal no alcanza) la tarea queda marcada en el
+        // celular y se envía sola, con su foto, cuando vuelva la señal.
+        var urlAck = "/api/agenda/recordatorio/" + encodeURIComponent(rid) + "/completar";
+        function guardarAckSinSenal() {
+          encolarPeticion(urlAck, payloadAck, "Tarea \"" + ((txtAckInfo && txtAckInfo.textContent) || "").trim().slice(0, 60) + "\"").then(function () {
+            marcarTareaHechaSinSenal(rid);
+            if (btnConf) btnConf.disabled = false;
+            cerrarModalAck();
+            mostrarToast("Tarea guardada sin señal: se envía al volver la señal", "ambar");
+            vibrarConfirmacion();
+          });
+        }
+        if (navigator.onLine === false) { guardarAckSinSenal(); return; }
+        fetchConLimite(urlAck, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payloadAck)
-        }).then(function (r) { return r.json(); })
+        }, 25000).then(function (r) { return r.json(); })
           .then(function (res) {
             if (btnConf) btnConf.disabled = false;
             if (res && res.ok) {
@@ -651,10 +664,7 @@
             } else {
               if (fbAck) fbAck.innerHTML = "<span style='color:var(--rojo-alerta);'>" + icon("xCircle", 14) + esc((res && res.error) || "Error al completar.") + "</span>";
             }
-          }).catch(function (err) {
-            if (btnConf) btnConf.disabled = false;
-            if (fbAck) fbAck.innerHTML = "<span style='color:var(--rojo-alerta);'>" + icon("xCircle", 14) + "Error de conexión: " + esc(err.message || err) + "</span>";
-          });
+          }).catch(function () { guardarAckSinSenal(); });
       });
     }
     var estadoEl = document.getElementById("push-estado-txt");

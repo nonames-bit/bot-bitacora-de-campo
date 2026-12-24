@@ -119,6 +119,24 @@ def test_operario_completa_con_foto_obligatoria(cliente):
     assert r.status_code == 409
 
 
+def test_foto_de_tarea_sin_animal_no_crea_animal_fantasma(cliente, tmp_path, monkeypatch):
+    """La foto de una tarea sin animal se mandaba con arete "tarea" y
+    registrar_foto creaba un animal ACTIVO "tarea" que inflaba el hato."""
+    from src.pwa import app as pwa_app
+    monkeypatch.setattr(pwa_app, "RAIZ_PROYECTO", str(tmp_path))
+    _entrar(cliente, 1)
+    rid = _crear(cliente, asignado_a_id=2).get_json()["id"]
+    _entrar(cliente, 2)
+    r = cliente.post(f"/api/agenda/recordatorio/{rid}/completar", json={"foto_base64": _foto()})
+    assert r.status_code == 200
+    assert r.get_json()["foto_ruta"]
+    db = Database(str(tmp_path / "t.db"))
+    try:
+        assert db.query_one("SELECT COUNT(*) AS n FROM animales")["n"] == 0
+    finally:
+        db.close()
+
+
 def test_integrantes_trae_ids_de_personas(cliente):
     _entrar(cliente, 1)
     integ = cliente.get("/api/equipo/integrantes").get_json()["integrantes"]

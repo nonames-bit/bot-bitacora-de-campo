@@ -862,6 +862,13 @@
 ]
 ],
 [
+"/api/sin-senal/resumenes",
+"api_resumenes_sin_senal",
+[
+"GET"
+]
+],
+[
 "/api/sistema",
 "api_sistema",
 [

@@ -192,7 +192,10 @@ def registrar(app, ctx, h):
                 return jsonify({"ok": False, "error": "Esta tarea ya se marcó como hecha."}), 409
             foto_ruta = None
             if foto_b64 and isinstance(foto_b64, str):
-                tag_ref = fila.get("animal_tag") or "tarea"
+                # Sin animal, la foto queda suelta: antes se mandaba "tarea"
+                # como arete y registrar_foto creaba un animal ACTIVO
+                # fantasma llamado "tarea" que inflaba el inventario.
+                tag_ref = fila.get("animal_tag") or None
                 fid_foto = _guardar_foto_evento(db_r, {"foto_base64": foto_b64, "animal_tag": tag_ref}, "tarea", date.today().isoformat(), uid)
                 if fid_foto:
                     foto_row = db_r.query_one("SELECT ruta FROM fotos WHERE id = ?", (fid_foto,))

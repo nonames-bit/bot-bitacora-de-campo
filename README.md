@@ -259,6 +259,7 @@ y `--imagen ruta.jpg`, además de `--db` para elegir la base SQLite destino.
 ## 📍 Estado Actual
 
 ### ✅ Completado
+- [x] Trabajar sin señal en los potreros (2026-12-23): la app baja sola, cada 6 h con señal, la lista del hato, los potreros, el resumen de cada animal activo (`/api/sin-senal/resumenes`) y las fotos pequeñas a una caché que no se borra al actualizar (menú del usuario → "Para usar sin señal"); con señal débil usa lo guardado a los 5 s en vez de quedarse cargando; la cola offline se reenvía sola cada minuto, de a pocos (máx. 10 registros o ~1,5 MB por envío), con el mismo `id_local` del primer intento para no duplicar; mover un potrero completo y completar tareas asignadas también funcionan sin señal. La foto de una tarea sin animal ya no crea un animal ACTIVO fantasma "tarea".
 - [x] Registrar: casillas opcionales "Destetar también la cría" (en Secado) y "Secar también la madre" (en Destete); cada uno se guarda como su propio evento y no se duplica (2026-11-06)
 - [x] Registrar → Venta: casilla opcional "Vender también la cría (al pie)"; la vaca y su cría sin destetar pasan a VENDIDO, cada una con su propia venta; el precio total se puede repartir indicando cuánto es la cría (2026-11-28)
 - [x] Reproducción → pestaña "Calculadora": de fecha de servicio a parto probable (283 d), celo de repetición, ecografía, palpación y secado; de fecha de parto a servicio probable; de meses de preñez a parto y secado. No guarda nada. La lista "Secar" ahora avisa 2 meses antes del parto (antes 7 meses de preñez) (2026-11-07)

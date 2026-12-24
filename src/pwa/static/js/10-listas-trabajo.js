@@ -182,13 +182,14 @@
 
   function enviarEventoLt(tipo, payload) {
     var fecha = new Date().toISOString().slice(0, 10);
-    if (navigator.onLine === false) return encolarOffline(tipo, payload, fecha);
-    return fetch("/api/sync", {
+    var idLocal = nuevoIdLocal();
+    if (navigator.onLine === false) return encolarOffline(tipo, payload, fecha, idLocal);
+    return fetchConLimite("/api/sync", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventos: [{ tipo: tipo, payload: payload, fecha: fecha }] })
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!(res.ok && res.procesados > 0)) return encolarOffline(tipo, payload, fecha);
-    }).catch(function () { return encolarOffline(tipo, payload, fecha); });
+      body: JSON.stringify({ eventos: [{ tipo: tipo, payload: payload, fecha: fecha, id_local: idLocal }] })
+    }, 12000).then(function (r) { return r.json(); }).then(function (res) {
+      if (!(res.ok && res.procesados > 0)) return encolarOffline(tipo, payload, fecha, idLocal);
+    }).catch(function () { return encolarOffline(tipo, payload, fecha, idLocal); });
   }
 
   function ltMarcarHecha(fila, texto) {

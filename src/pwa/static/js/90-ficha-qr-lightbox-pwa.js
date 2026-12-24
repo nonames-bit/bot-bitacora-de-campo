@@ -568,6 +568,8 @@
     cargarUsuario().finally(function () {
       arrancarDesdeUrl();
       iniciarHistorial();
+      // Datos y fotos para el potrero sin señal + envío automático de la cola.
+      iniciarSinSenal();
       if (window.__cargarMensajesEquipo) window.__cargarMensajesEquipo();
       // /?chat=<user_id>: viene de tocar el aviso de un mensaje privado.
       var chatDe = null;
