@@ -1524,7 +1524,13 @@ header .acciones .tema-btn, header .acciones button { position: relative; }
   display: flex;
   flex-direction: column;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-  overflow: hidden;
+  /* Antes overflow:hidden: con el teclado del celular abierto la ventana se
+     achica y los botones de abajo (Guardar, Confirmar...) quedaban cortados
+     sin forma de llegar a ellos. Ahora la ventana se desplaza. Las que ya
+     tienen su propio cuerpo con scroll no cambian (2026-12-24). */
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .modal-header {
   padding: 12px 16px;
