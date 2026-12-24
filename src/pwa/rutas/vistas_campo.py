@@ -139,6 +139,42 @@ def registrar(app, ctx, h):
                 pass
         return jsonify(out)
 
+    _resumen_cache: dict = {}
+
+    @app.get("/api/resumen-semanal")
+    def api_resumen_semanal():
+        """Más → Resumen de la semana (y destino del aviso de los lunes):
+        urgente 🔴, para la semana 🟡 y lo que va bien 🟢. Por reglas, sin IA,
+        salvo RESUMEN_SEMANAL_IA=1. Solo OWNER y ADMIN; se guarda 1 h."""
+        if _rol_actual() not in ("OWNER", "ADMIN", "ADMINISTRADOR"):
+            return jsonify({"error": "Solo el propietario o un administrador ven el resumen de la semana."}), 403
+        try:
+            from ...agentes.resumen_semanal import armar_resumen, ia_activada, modelo_configurado
+        except ImportError:  # ejecución directa
+            from src.agentes.resumen_semanal import (  # type: ignore
+                armar_resumen, ia_activada, modelo_configurado)
+        import time as _time
+        clave = date.today().isoformat()
+        guardado = _resumen_cache.get(clave)
+        if guardado and _time.monotonic() - guardado[0] < 3600 and not request.args.get("nuevo"):
+            return jsonify(guardado[1])
+        db = _db(db_path)
+        try:
+            out = armar_resumen(db, modelo=modelo_configurado() if ia_activada() else None)
+        except Exception:
+            logger.exception("api_resumen_semanal fallo")
+            return _error_interno()
+        finally:
+            try:
+                db.close()
+            except Exception:
+                pass
+        out.pop("pasos", None)
+        out.pop("descartados", None)
+        _resumen_cache.clear()
+        _resumen_cache[clave] = (_time.monotonic(), out)
+        return jsonify(out)
+
     @app.get("/api/carne")
     def api_carne():
         """Reportes de carne estilo Software Ganadero (solo lectura, PWA)."""

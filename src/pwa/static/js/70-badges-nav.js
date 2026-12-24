@@ -188,6 +188,7 @@
     sistema: "Sistema",
     revision: "Por revisar",
     indicadores: "Indicadores",
+    resumen: "Resumen",
     reportes: "Reportes",
     potreros: "Potreros",
     mercado: "Subastas",

@@ -402,6 +402,13 @@
       return;
     }
 
+    if (actual === "resumen") {
+      // Se arma en el servidor (listas + indicadores): solo al entrar.
+      if (!animar) return;
+      cargarResumenSemanal(vista, false);
+      return;
+    }
+
     if (actual === "indicadores") {
       // Cálculo pesado (12 meses de historia): solo al entrar, no en el refresco silencioso.
       if (!animar) return;
