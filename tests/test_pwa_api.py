@@ -2718,4 +2718,4 @@ def test_mensaje_directo_push_solo_al_destinatario(app_equipo, db_file, monkeypa
     _, entrar = app_equipo
     entrar("7777").post("/api/mensajes-equipo", json={"texto": "Privado", "para_user_id": 100})
     assert [c["subscription_info"]["endpoint"] for c in llamadas] == ["https://fcm.googleapis.com/100"]
-    assert json.loads(llamadas[0]["data"])["url"] == "/?chat=300"
+    assert json.loads(llamadas[0]["data"])["url"].startswith("/?chat=300&at=")

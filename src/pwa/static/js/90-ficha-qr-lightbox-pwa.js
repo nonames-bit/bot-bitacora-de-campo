@@ -1,3 +1,36 @@
+  /* ---------- Aviso tocado en el celular (?at=título&ac=texto) ----------
+     La notificación desaparece al tocarla y no alcanzaba a leerse: el
+     servidor le pone su título y texto a la dirección (push_sender.
+     url_con_aviso) y aquí se muestran en una ventana. Se quitan de la
+     dirección para que no vuelva a salir al recargar. */
+  function mostrarAvisoDesdeUrl() {
+    var params;
+    try { params = new URLSearchParams(window.location.search); } catch (e) { return; }
+    var titulo = params.get("at"), texto = params.get("ac");
+    if (titulo == null && texto == null) return;
+    params.delete("at");
+    params.delete("ac");
+    try {
+      var qs = params.toString();
+      history.replaceState(history.state, "", window.location.pathname + (qs ? "?" + qs : "") + window.location.hash);
+    } catch (eH) { /* sin historial: no pasa nada */ }
+    var previo = document.getElementById("aviso-tocado");
+    if (previo) previo.remove();
+    var html = "<div id='aviso-tocado' class='modal-overlay' role='dialog' aria-modal='true' aria-labelledby='aviso-tocado-titulo'>"
+      + "<div class='modal-contenido' style='max-width:440px;'>"
+      + "<div class='modal-header'><b id='aviso-tocado-titulo'>" + icon("bell", 16) + esc(titulo || "Aviso") + "</b>"
+      + "<button type='button' class='modal-cerrar' id='aviso-tocado-x' aria-label='Cerrar'>" + icon("xmark", 16) + "</button></div>"
+      + "<div style='padding:16px; overflow-y:auto; font-size:15px; line-height:1.5; white-space:pre-line;'>" + esc(texto || "") + "</div>"
+      + "<div class='modal-acciones'><button type='button' class='tema-btn' id='aviso-tocado-ok'>Entendido</button></div>"
+      + "</div></div>";
+    document.body.insertAdjacentHTML("beforeend", html);
+    var ov = document.getElementById("aviso-tocado");
+    function cerrar() { if (ov) ov.remove(); }
+    document.getElementById("aviso-tocado-x").addEventListener("click", cerrar);
+    document.getElementById("aviso-tocado-ok").addEventListener("click", cerrar);
+    ov.addEventListener("click", function (e) { if (e.target === ov) cerrar(); });
+  }
+
   /* ---------- Página dedicada /ficha/<tag> (destino del QR) ---------- */
   var fb = document.getElementById("ficha");
   function arrancarDesdeUrl() {
@@ -566,6 +599,7 @@
       actualizarAvisoRancios(null);
     });
     cargarUsuario().finally(function () {
+      mostrarAvisoDesdeUrl();
       arrancarDesdeUrl();
       iniciarHistorial();
       // Datos y fotos para el potrero sin señal + envío automático de la cola.
@@ -575,5 +609,7 @@
       var chatDe = null;
       try { chatDe = new URLSearchParams(window.location.search).get("chat"); } catch (eChat) { chatDe = null; }
       if (chatDe && /^\d+$/.test(chatDe) && window.__abrirChatDirecto) window.__abrirChatDirecto(chatDe);
+      // /?chat=todos: aviso de un mensaje al grupo.
+      else if (chatDe === "todos" && window.__abrirChatDirecto) window.__abrirChatDirecto("");
     });
   }

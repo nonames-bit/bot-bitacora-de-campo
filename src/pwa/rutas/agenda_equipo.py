@@ -761,7 +761,7 @@ def registrar(app, ctx, h):
                         db_m,
                         titulo=f"👥 {nombre}",
                         cuerpo=texto[:120],
-                        url="/",
+                        url="/?chat=todos",
                         tag="chat-equipo",
                         excluir_user_id=uid,
                     )

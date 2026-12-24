@@ -58,7 +58,7 @@ def test_estado_y_probar_real(ruta, monkeypatch):
     monkeypatch.setattr(push_sender, "webpush", lambda subscription_info, **kw: enviados.append(subscription_info["endpoint"]))
     monkeypatch.setenv("VAPID_PRIVATE_KEY", "x")
     monkeypatch.setenv("VAPID_CLAIMS_EMAIL", "a@b.c")
-    r = c.post("/api/push/probar").get_json()
+    r = c.post("/api/push/probar", json={"espera": 0}).get_json()
     assert r["ok"] and r["enviados"] == 1 and enviados == ["https://push/mio"]  # solo los del usuario
     assert c.get("/api/push/estado").get_json()["suscripciones_reales"] == 1
 
@@ -88,3 +88,36 @@ def test_resumen_diario_y_urgentes_sin_repetir(ruta, tmp_path, monkeypatch):
 
     programador.push_resumen_diario()
     assert enviados and enviados[0][0] == "🐄 Tareas de hoy" and "parto" in enviados[0][1]
+
+
+def test_prueba_espera_en_el_servidor_para_cerrar_la_app(ruta, monkeypatch):
+    """Por defecto la prueba sale a los 20 s (con un temporizador del
+    servidor) para que dé tiempo de cerrar la app."""
+    import threading
+
+    app = crear_app(ruta, password="x")
+    app.config.update({"TESTING": True})
+    c = app.test_client()
+    c.post("/login", data={"password": "x"})
+    db = Database(ruta)
+    _sus(db, "https://push/mio", None)
+    db.close()
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "x")
+    monkeypatch.setenv("VAPID_CLAIMS_EMAIL", "a@b.c")
+    programados = []
+
+    class TimerFalso:
+        def __init__(self, segundos, fn):
+            programados.append(segundos)
+            self.fn = fn
+            self.daemon = False
+
+        def start(self):
+            self.fn()
+
+    enviados = []
+    monkeypatch.setattr(threading, "Timer", TimerFalso)
+    monkeypatch.setattr(push_sender, "webpush", lambda subscription_info, **kw: enviados.append(subscription_info["endpoint"]))
+    r = c.post("/api/push/probar").get_json()
+    assert r == {"ok": True, "programado": True, "segundos": 20}
+    assert programados == [20] and enviados == ["https://push/mio"]

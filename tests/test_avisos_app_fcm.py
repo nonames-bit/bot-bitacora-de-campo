@@ -84,7 +84,7 @@ def test_enviar_push_manda_por_firebase_a_la_app_y_limpia_vencidos(db, monkeypat
 
     assert r == {"enviados": 1, "fallidos": 0, "vencidas_limpiadas": 1}
     assert sorted(t for t, *_ in enviados) == ["bueno", "viejo"]
-    assert ("bueno", "Tarea", "/?tareas=1", True) in enviados
+    assert ("bueno", "Tarea", "/?tareas=1&at=Tarea&ac=Revisar+cerca", True) in enviados
     restantes = {s["endpoint"] for s in db.listar_push_suscripciones()}
     assert "fcm:viejo" not in restantes and "fcm:bueno" in restantes
 
@@ -191,5 +191,26 @@ def test_estado_push_dice_si_la_app_esta_registrada(entorno, monkeypatch):
     assert est["app_listo"] is True and est["app_celulares"] == 1
     enviados = []
     monkeypatch.setattr(fcm_sender, "enviar", lambda t, *a, **k: enviados.append(t) or "ok")
-    r = c.post("/api/push/probar").get_json()
+    r = c.post("/api/push/probar", json={"espera": 0}).get_json()
     assert r["ok"] and enviados == ["abc"]
+
+
+def test_url_del_aviso_lleva_titulo_y_texto_para_leerlo_al_tocar():
+    from urllib.parse import parse_qs, urlsplit
+    u = push_sender.url_con_aviso("/?v=revision", "Registro por revisar", "Andrés: parto de la 105 & cría")
+    p = urlsplit(u)
+    q = parse_qs(p.query)
+    assert p.path == "/" and q["v"] == ["revision"]
+    assert q["at"] == ["Registro por revisar"] and q["ac"] == ["Andrés: parto de la 105 & cría"]
+    # No se duplica si ya venía, y nunca se vuelve una dirección de afuera.
+    assert parse_qs(urlsplit(push_sender.url_con_aviso(u, "Otro", "x")).query)["at"] == ["Otro"]
+    assert push_sender.url_con_aviso("https://otro.sitio/x", "T", "C") == "https://otro.sitio/x"
+
+
+def test_firebase_recibe_la_url_con_el_texto(db, monkeypatch):
+    monkeypatch.setattr(fcm_sender, "configurado", lambda: True)
+    urls = []
+    monkeypatch.setattr(fcm_sender, "enviar", lambda t, titulo, cuerpo, url="/", **k: urls.append(url) or "ok")
+    db.guardar_push_suscripcion("fcm:a", user_id="7")
+    push_sender.enviar_push(db, "🐄 Tareas de hoy", "3 por palpar", url="/", user_ids=[7])
+    assert urls and "at=" in urls[0] and "ac=3+por+palpar" in urls[0]

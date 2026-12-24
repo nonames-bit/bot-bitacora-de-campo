@@ -121,6 +121,27 @@
     });
   }
 
+  // La prueba sale del servidor unos segundos después (para que dé tiempo de
+  // cerrar la app): dice qué hacer y cuenta los segundos en el botón.
+  function avisoPruebaProgramada(boton, segundos) {
+    var n = Number(segundos) || 20;
+    mostrarToast("Cierre la app ya y bloquee el celular: el aviso sale en " + n + " segundos.", "verde");
+    if (!boton) return;
+    var original = boton.innerHTML;
+    boton.disabled = true;
+    var t = setInterval(function () {
+      n -= 1;
+      if (n <= 0) {
+        clearInterval(t);
+        boton.disabled = false;
+        boton.innerHTML = original;
+        return;
+      }
+      boton.textContent = "Cierre la app… " + n;
+    }, 1000);
+    boton.textContent = "Cierre la app… " + n;
+  }
+
   // Estado real de los avisos: permiso del navegador + si este celular tiene
   // una suscripción push + si el servidor puede enviar (llaves VAPID).
   // ok = llegan con la app cerrada.
@@ -732,7 +753,9 @@
       fetch("/api/push/probar", { method: "POST" })
         .then(function (r) { return r.json(); })
         .then(function (res) {
-          if (res && res.ok) {
+          if (res && res.ok && res.programado) {
+            avisoPruebaProgramada(btnProbar, res.segundos);
+          } else if (res && res.ok) {
             mostrarToast("Enviada a " + res.enviados + " dispositivo(s). Debe llegar en segundos; cierre la app para comprobarlo.", "verde");
           } else if (res && res.motivo === "sin_suscripcion") {
             mostrarToast("Este celular no está suscrito: toque «Activar».", "ambar");
