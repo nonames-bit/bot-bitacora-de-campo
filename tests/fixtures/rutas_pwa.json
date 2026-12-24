@@ -806,6 +806,13 @@
 ]
 ],
 [
+"/api/resumen-semanal",
+"api_resumen_semanal",
+[
+"GET"
+]
+],
+[
 "/api/revision/<int:pid>/aprobar",
 "api_revision_aprobar",
 [

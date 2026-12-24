@@ -10,6 +10,8 @@ comando con su horario (hora de la finca, TZ del contenedor):
 - cada 15 min            alerta de salud por Telegram (y push) a los OWNER
                          (reemplaza scripts/healthcheck_vps.sh, que dependía de systemd)
 - 06:30 todos los días   push "Tareas de hoy" (resumen de las listas de trabajo)
+- 06:45 los lunes        push "Resumen de la semana" solo a OWNER y ADMIN
+                         (al tocarlo abre Más → Resumen de la semana)
 - cada 30 min            push de avisos urgentes nuevos (parto atrasado o para
                          hoy/mañana, retiro que termina hoy), sin repetir
 - cada 15 min            correo de facturas de la finca: las facturas que llegan
@@ -130,16 +132,17 @@ RESUMEN_LISTAS = [
 ]
 
 
-def _destinatarios_push() -> list:
-    """OWNER/ADMIN/MAYORDOMO de users.json + las suscripciones sin usuario
-    (quien entra con la contraseña maestra, que es el dueño)."""
+def _destinatarios_push(roles: set[str] = ROLES_AVISOS) -> list:
+    """Usuarios de users.json con esos roles (OWNER/ADMIN/MAYORDOMO) + las
+    suscripciones sin usuario (quien entra con la contraseña maestra, que es
+    el dueño)."""
     ids: list = [None]
     try:
         usuarios = json.loads(USERS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         usuarios = []
     for u in usuarios:
-        if isinstance(u, dict) and str(u.get("rol", "")).strip().upper() in ROLES_AVISOS and u.get("user_id"):
+        if isinstance(u, dict) and str(u.get("rol", "")).strip().upper() in roles and u.get("user_id"):
             ids.append(u["user_id"])
     return ids
 
@@ -151,7 +154,8 @@ def _db():
     return Database(str(DB))
 
 
-def push(titulo: str, cuerpo: str, url: str = "/", tag: str = "bitacora-aviso", urgente: bool = False) -> dict:
+def push(titulo: str, cuerpo: str, url: str = "/", tag: str = "bitacora-aviso", urgente: bool = False,
+         roles: set[str] = ROLES_AVISOS) -> dict:
     """Push a los destinatarios de avisos. Nunca lanza (sin llaves VAPID no envía)."""
     if not DB.exists():  # sin base no hay suscripciones (y no se crea una vacía)
         return {"enviados": 0, "fallidos": 0, "vencidas_limpiadas": 0}
@@ -159,7 +163,7 @@ def push(titulo: str, cuerpo: str, url: str = "/", tag: str = "bitacora-aviso", 
         from src.server.push_sender import enviar_push
         db = _db()
         try:
-            r = enviar_push(db, titulo, cuerpo, url=url, tag=tag, user_ids=_destinatarios_push(), urgente=urgente)
+            r = enviar_push(db, titulo, cuerpo, url=url, tag=tag, user_ids=_destinatarios_push(roles), urgente=urgente)
         finally:
             db.close()
         log.info("push '%s': %s", titulo, r)
@@ -180,6 +184,20 @@ def push_resumen_diario() -> None:
     partes = [f"{conteos[k]} {txt}" for k, txt in RESUMEN_LISTAS if conteos.get(k)]
     if partes:
         push("🐄 Tareas de hoy", " · ".join(partes), url="/", tag="resumen-diario")
+
+
+def push_resumen_semanal(hoy: date | None = None) -> None:
+    """Lunes 06:45: resumen de la semana (urgente, para la semana, va bien),
+    solo al dueño y los administradores. Por reglas; con IA solo si
+    RESUMEN_SEMANAL_IA=1. Al tocar el aviso abre la pantalla completa."""
+    db = _db()  # deja la raíz del proyecto en sys.path
+    from src.agentes.resumen_semanal import armar_resumen, ia_activada, modelo_configurado, texto_aviso
+    try:
+        r = armar_resumen(db, hoy, modelo_configurado() if ia_activada() else None)
+    finally:
+        db.close()
+    titulo, cuerpo = texto_aviso(r)
+    push(titulo, cuerpo, url="/?v=resumen", tag="resumen-semanal", roles={"OWNER", "ADMIN", "ADMINISTRADOR"})
 
 
 def avisos_urgentes(hoy: date | None = None) -> list[tuple[str, str]]:
@@ -312,6 +330,7 @@ TAREAS = [
     ("ndvi_satelital", 6, 0, lambda d: d.toordinal() % 3 == 0, script("actualizar_ndvi_satelital.py")),
     ("lluvia_satelital", 6, 5, lambda d: d.weekday() == 0, script("actualizar_lluvia_satelital.py")),
     ("push_resumen_diario", 6, 30, lambda d: True, push_resumen_diario),
+    ("push_resumen_semanal", 6, 45, lambda d: d.weekday() == 0, push_resumen_semanal),
 ]
 
 

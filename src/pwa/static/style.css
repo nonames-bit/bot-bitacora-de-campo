@@ -5418,3 +5418,21 @@ button:active,
   .ficha-head-acciones a,
   .ficha-head-acciones button { flex: 1 1 auto !important; min-height: 40px; }
 }
+
+/* ---------- Resumen de la semana (Más → Resumen de la semana, 47-resumen-semanal.js) ---------- */
+.rs-registrado { padding: 10px 14px; margin-bottom: 12px; font-size: 13.5px; line-height: 1.4; }
+.rs-seccion { padding: 12px 14px; margin-bottom: 12px; border-left: 5px solid var(--borde-suave); }
+.rs-seccion.rs-rojo { border-left-color: var(--color-rojo-txt); }
+.rs-seccion.rs-ambar { border-left-color: var(--color-ambar-txt); }
+.rs-seccion.rs-verde { border-left-color: var(--color-verde-txt); }
+.rs-tit { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.rs-seccion ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.rs-seccion li { padding: 8px 0; border-top: 1px solid var(--borde-suave); }
+.rs-texto { font-size: 14.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.rs-area { color: var(--texto-suave); font-size: 12px; }
+.rs-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+.rs-tag { min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--borde-suave);
+  background: var(--fondo-card, transparent); color: var(--verde-marca); font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.rs-tags small { color: var(--texto-suave); }
+.rs-vacio { margin: 8px 0 0; font-size: 13px; color: var(--texto-suave); }
+.rs-actualizar { margin: 4px 0 16px; }

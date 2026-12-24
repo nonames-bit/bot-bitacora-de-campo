@@ -1,4 +1,8 @@
-"""Resumen semanal del hato con un coordinador y tres agentes especialistas.
+"""Resumen semanal del hato: lo urgente, lo de la semana y lo que va bien.
+
+Por defecto se arma con las reglas de la app (listas de trabajo de
+engine/tareas.py e indicadores), sin IA: ningún dato sale de la finca.
+Con ``RESUMEN_SEMANAL_IA=1`` en .env lo arman tres agentes con IA:
 
     coordinador (código) -> reproduccion | leche_sanidad | manejo -> revisor (código)
 
@@ -14,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -43,7 +48,7 @@ class Agente:
     nombre: str
     titulo: str
     rol: str
-    listas: dict[str, tuple[str, str]]  # clave de datos_tareas -> (texto, prioridad)
+    listas: dict[str, tuple[str, str, str]]  # clave de datos_tareas -> (singular, plural, prioridad)
     indicadores: tuple[str, ...]
     eventos: tuple[str, ...]
 
@@ -52,29 +57,45 @@ AGENTES = (
     Agente(
         "reproduccion", "Reproducción",
         "Buscas vacas que están perdiendo tiempo: partos atrasados, vacías por servir, por palpar y repetidoras.",
-        {"partos": ("partos próximos o atrasados", "alta"), "servir": ("vacas para servir", "media"),
-         "palpar": ("vacas para palpar", "media"), "repetidoras": ("vacas repetidoras", "media"),
-         "celos": ("celos esperados", "baja")},
+        {"partos": ("parto atrasado", "partos atrasados", "alta"),
+         "servir": ("vaca para servir", "vacas para servir", "media"),
+         "palpar": ("vaca para palpar", "vacas para palpar", "media"),
+         "repetidoras": ("vaca repetidora para revisar con el veterinario",
+                         "vacas repetidoras para revisar con el veterinario", "media"),
+         "celos": ("celo esperado esta semana", "celos esperados esta semana", "baja")},
         ("reproduccion",), ("PARTO", "SERVICIO"),
     ),
     Agente(
         "leche_sanidad", "Leche y sanidad",
         "Buscas lo que afecta la leche y la salud: retiros activos, vacas por secar, vacunas y controles lecheros atrasados.",
-        {"tratamientos": ("tratamientos o retiros activos", "alta"), "secar": ("vacas para secar", "alta"),
-         "vac_brucelosis": ("hembras para vacuna de brucelosis", "media"),
-         "vac_aftosa": ("animales para vacuna de aftosa", "media"),
-         "control_leche": ("vacas sin control lechero reciente", "baja")},
+        {"tratamientos": ("animal en retiro: su leche o carne no se vende",
+                          "animales en retiro: su leche o carne no se vende", "alta"),
+         "secar": ("vaca para secar", "vacas para secar", "media"),
+         "vac_brucelosis": ("hembra para vacuna de brucelosis", "hembras para vacuna de brucelosis", "media"),
+         "vac_aftosa": ("animal para vacuna de aftosa", "animales para vacuna de aftosa", "media"),
+         "control_leche": ("vaca sin control lechero hace más de 35 días",
+                           "vacas sin control lechero hace más de 35 días", "baja")},
         ("leche", "sanidad"), ("TRATAMIENTO", "SECADO"),
     ),
     Agente(
         "manejo", "Crías y manejo",
         "Buscas crías y animales de levante que necesitan manejo: huérfanas, destetes, bajo peso, ventas y descarte.",
-        {"huerfanas": ("crías huérfanas", "alta"), "bajo_peso": ("animales con baja ganancia de peso", "media"),
-         "destetar": ("crías para destetar", "media"), "venta": ("animales con peso de venta", "baja"),
-         "descarte": ("animales para evaluar descarte", "baja")},
+        {"huerfanas": ("cría huérfana para cuidar", "crías huérfanas para cuidar", "alta"),
+         "bajo_peso": ("animal ganando poco peso", "animales ganando poco peso", "media"),
+         "destetar": ("cría para destetar", "crías para destetar", "media"),
+         "venta": ("animal con peso de venta", "animales con peso de venta", "baja"),
+         "descarte": ("animal para evaluar descarte", "animales para evaluar descarte", "baja")},
         ("carne", "pasturas"), ("DESTETE", "PESAJE", "MUERTE"),
     ),
 )
+
+# Partos que vienen (no atrasados): solo los de los próximos 7 días van al resumen.
+PARTOS_SEMANA = ("parto esperado esta semana", "partos esperados esta semana", "media")
+# Cuando estas listas están vacías, se cuenta como algo que va bien.
+BIEN_SI_VACIA = {"partos": "Sin partos atrasados", "tratamientos": "Ningún animal en retiro",
+                 "huerfanas": "Sin crías huérfanas"}
+MAX_TAGS = 30
+MAX_INDICADORES = 3
 
 INSTRUCCIONES = """Eres el agente de {titulo} de una finca ganadera de doble propósito en Mesetas, Meta (Colombia).
 {rol}
@@ -232,14 +253,31 @@ def revisar(hallazgos: Any, vistos: list[Any]) -> tuple[list[dict], list[str]]:
 # --------------------------------------------------------------------------- #
 # Especialistas y coordinador
 # --------------------------------------------------------------------------- #
+def _cuantos(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def _item(n: int, singular: str, plural: str, prioridad: str, filas: list[dict]) -> dict:
+    return {"texto": _cuantos(n, singular, plural), "prioridad": prioridad, "total": n,
+            "tags": [str(f["tag"]) for f in filas[:MAX_TAGS]]}
+
+
 def _por_reglas(agente: Agente, h: Herramientas) -> list[dict]:
+    """Un hallazgo por cada lista de trabajo con animales, en el orden del agente."""
     t = h.tareas()
     out = []
-    for clave, (texto, prioridad) in agente.listas.items():
-        if t[clave]:
-            out.append({"texto": f"{len(t[clave])} {texto}", "prioridad": prioridad,
-                        "tags": [str(f["tag"]) for f in t[clave][:5]]})
-    return out[:MAX_HALLAZGOS]
+    for clave, (singular, plural, prioridad) in agente.listas.items():
+        filas = t.get(clave) or []
+        if clave == "partos":
+            semana = [f for f in filas if f.get("estado") != "ATRASADO" and (f.get("en_dias") or 0) <= 7]
+            filas = [f for f in filas if f.get("estado") == "ATRASADO"]
+            if semana:
+                out.append(_item(len(semana), *PARTOS_SEMANA, semana))
+        elif clave == "celos":
+            filas = [f for f in filas if (f.get("en_dias") or 0) <= 7]
+        if filas:
+            out.append(_item(len(filas), singular, plural, prioridad, filas))
+    return sorted(out, key=lambda x: PRIORIDADES.index(x["prioridad"]))
 
 
 def ejecutar_agente(agente: Agente, h: Herramientas, modelo: Optional[Modelo]) -> Resultado:
@@ -284,28 +322,129 @@ def ejecutar_agente(agente: Agente, h: Herramientas, modelo: Optional[Modelo]) -
 
 
 def coordinar(db, hoy: Optional[date] = None, modelo: Optional[Modelo] = None) -> dict:
-    """Reparte el trabajo en paralelo, junta los hallazgos y los ordena."""
+    """Reparte el trabajo en paralelo (con IA) o arma cada parte por reglas."""
     h = Herramientas(db, hoy)
     h.tareas()  # se calcula una vez para todos
-    with ThreadPoolExecutor(max_workers=len(AGENTES)) as ex:
-        resultados = list(ex.map(lambda a: ejecutar_agente(a, h, modelo), AGENTES))
-    return {"hoy": h.hoy, "resultados": resultados, "por_revisar": len(revisar_datos(db, h.hoy)),
-            "errores": h.tareas().get("errores") or {}}
+    if modelo:
+        with ThreadPoolExecutor(max_workers=len(AGENTES)) as ex:
+            resultados = list(ex.map(lambda a: ejecutar_agente(a, h, modelo), AGENTES))
+    else:
+        resultados = [Resultado(a, _por_reglas(a, h), ["resumen por reglas"], por_reglas=True) for a in AGENTES]
+    return {"herramientas": h, "resultados": resultados}
+
+
+def ia_activada() -> bool:
+    """La IA solo se usa si el dueño la prende en .env (RESUMEN_SEMANAL_IA=1)."""
+    return os.getenv("RESUMEN_SEMANAL_IA", "").strip().lower() in ("1", "si", "sí", "true")
+
+
+def _registrado_semana(db, hoy: date) -> list[str]:
+    """Lo anotado en los últimos 7 días, por tipo ("3 partos · 5 servicios")."""
+    nombres = {"PARTO": ("parto", "partos"), "SERVICIO": ("servicio", "servicios"),
+               "PALPACION": ("palpación", "palpaciones"), "TRATAMIENTO": ("tratamiento", "tratamientos"),
+               "DESTETE": ("destete", "destetes"), "SECADO": ("secado", "secados"),
+               "PESAJE": ("pesaje", "pesajes"), "VENTA": ("venta", "ventas"), "MUERTE": ("muerte", "muertes"),
+               "COMPRA": ("compra", "compras"), "TRASLADO": ("traslado", "traslados")}
+    desde = (hoy - timedelta(days=6)).isoformat()
+    cuenta: dict[str, int] = {}
+    for f in eventos_finca(db, desde=desde, hasta=hoy.isoformat(), limite=500):
+        tipo = "PARTO" if f.get("tipo") == "GEMELAR" else str(f.get("tipo") or "").upper()
+        if tipo in nombres:
+            cuenta[tipo] = cuenta.get(tipo, 0) + 1
+    return [_cuantos(cuenta[k], *nombres[k]) for k in nombres if cuenta.get(k)]
+
+
+def armar_resumen(db, hoy: Optional[date] = None, modelo: Optional[Modelo] = None) -> dict:
+    """El resumen de la semana para la app, el aviso y la consola.
+
+    ``urgente`` 🔴 y ``semana`` 🟡: hallazgos {texto, tags, total, area};
+    ``bien`` 🟢: frases cortas. Solo animales ACTIVOS (las listas de
+    engine/tareas.py ya filtran así)."""
+    r = coordinar(db, hoy, modelo)
+    h: Herramientas = r["herramientas"]
+    hoy = h.hoy
+    t = h.tareas()
+    urgente: list[dict] = []
+    semana: list[dict] = []
+    for res in r["resultados"]:
+        for x in res.hallazgos:
+            item = {"texto": x["texto"], "tags": list(x.get("tags") or []), "total": x.get("total"),
+                    "area": res.agente.titulo}
+            (urgente if x["prioridad"] == "alta" else semana).append((PRIORIDADES.index(x["prioridad"]), item))
+    urgente = [i for _p, i in sorted(urgente, key=lambda x: x[0])]
+    semana = [i for _p, i in sorted(semana, key=lambda x: x[0])]
+
+    bien = [txt for clave, txt in BIEN_SI_VACIA.items()
+            if not (t.get(clave) or []) or (clave == "partos" and not any(
+                f.get("estado") == "ATRASADO" for f in t.get("partos") or []))]
+    errores = dict(t.get("errores") or {})
+    try:
+        ind = indicadores_hato(db, hoy)
+        todos = [i for g in ind.get("grupos") or [] for i in g.get("items") or []]
+        for i in [i for i in todos if i.get("color") == "rojo"][:MAX_INDICADORES]:
+            semana.append({"texto": f"Lejos de la meta · {i['nombre']}: {i['texto']} ({i['meta']})",
+                           "tags": [], "total": None, "area": "Indicadores"})
+        bien += [f"{i['nombre']}: {i['texto']} ({i['meta']})"
+                 for i in todos if i.get("color") == "verde"][:6]
+    except Exception as e:
+        logger.warning("resumen semanal: indicadores fallaron", exc_info=True)
+        errores["indicadores"] = str(e)
+    try:
+        por_revisar = len(revisar_datos(db, hoy))
+    except Exception as e:
+        logger.warning("resumen semanal: datos por revisar fallaron", exc_info=True)
+        errores["datos_por_revisar"] = str(e)
+        por_revisar = 0
+    if por_revisar:
+        semana.append({"texto": _cuantos(por_revisar, "registro con datos por revisar",
+                                         "registros con datos por revisar") + " (Inventario → Datos a revisar)",
+                       "tags": [], "total": por_revisar, "area": "Registros"})
+    try:
+        registrado = _registrado_semana(db, hoy)
+    except Exception as e:
+        logger.warning("resumen semanal: eventos de la semana fallaron", exc_info=True)
+        errores["eventos"] = str(e)
+        registrado = []
+    return {"hoy": hoy.isoformat(), "desde": (hoy - timedelta(days=6)).isoformat(),
+            "urgente": urgente, "semana": semana, "bien": bien, "registrado": registrado,
+            "con_ia": any(not res.por_reglas for res in r["resultados"]),
+            "pasos": {res.agente.nombre: res.pasos for res in r["resultados"]},
+            "descartados": {res.agente.nombre: res.descartados for res in r["resultados"] if res.descartados},
+            "errores": errores}
+
+
+def _tags_aparte(x: dict, maximo: int = 8) -> str:
+    faltan = [t for t in x["tags"] if t.upper() not in x["texto"].upper()]
+    if not faltan:
+        return ""
+    extra = f" y {len(faltan) - maximo} más" if len(faltan) > maximo else ""
+    return f" ({', '.join(faltan[:maximo])}{extra})"
 
 
 def formatear(r: dict) -> str:
     """Texto plano, listo para Telegram o consola."""
-    desde = r["hoy"] - timedelta(days=6)
-    lineas = [f"🐄 Resumen semanal · {desde:%d/%m} al {r['hoy']:%d/%m/%Y}"]
-    for res in r["resultados"]:
-        lineas += ["", res.agente.titulo + (" (por reglas, sin IA)" if res.por_reglas else "")]
-        for x in sorted(res.hallazgos, key=lambda x: PRIORIDADES.index(x["prioridad"])):
-            faltan = [t for t in x["tags"] if t.upper() not in x["texto"].upper()]
-            lineas.append(f"{ICONO[x['prioridad']]} {x['texto']}" + (f" [{', '.join(faltan)}]" if faltan else ""))
-        if not res.hallazgos:
-            lineas.append("✅ Sin pendientes")
-    if r["por_revisar"]:
-        lineas += ["", f"📝 {r['por_revisar']} registros con datos por revisar"]
+    desde, hoy = date.fromisoformat(r["desde"]), date.fromisoformat(r["hoy"])
+    lineas = [f"🐄 Resumen de la semana · {desde:%d/%m} al {hoy:%d/%m/%Y}"]
+    if r["registrado"]:
+        lineas.append("Se anotó: " + " · ".join(r["registrado"]))
+    for titulo, icono, items in (("Urgente", "🔴", r["urgente"]), ("Para esta semana", "🟡", r["semana"])):
+        lineas += ["", f"{icono} {titulo}"]
+        lineas += [f"• {x['texto']}{_tags_aparte(x)}" for x in items] or ["• Nada pendiente"]
+    if r["bien"]:
+        lineas += ["", "🟢 Va bien"] + [f"• {b}" for b in r["bien"]]
     if r["errores"]:
         lineas += ["", "⚠️ Resumen incompleto, falló: " + ", ".join(r["errores"])]
     return "\n".join(lineas)
+
+
+def texto_aviso(r: dict) -> tuple[str, str]:
+    """(título, cuerpo) del aviso al celular de los lunes."""
+    u, s = len(r["urgente"]), len(r["semana"])
+    partes = []
+    if u:
+        partes.append(_cuantos(u, "urgente", "urgentes"))
+    if s:
+        partes.append(f"{s} para la semana")
+    cabeza = "🔴 " + " · ".join(partes) if u else ("🟡 " + " · ".join(partes) if partes else "🟢 Sin pendientes")
+    cuerpo = [cabeza] + [f"• {x['texto']}" for x in r["urgente"][:3]]
+    return "🐄 Resumen de la semana", "\n".join(cuerpo) + "\nToque para ver el resumen completo."
