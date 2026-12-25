@@ -97,3 +97,31 @@ def test_api_eventos_finca(ruta_db):
     d = r.get_json()
     assert len(d["eventos"]) == 10 and d["hay_mas"] is False
     os.remove(users_path)
+
+
+def test_palpaciones_y_celos_salen_en_eventos(ruta_db):
+    """Jaime buscaba la A066 y no veía su palpación: los diagnósticos de
+    gestación y los celos no estaban en el listado de eventos."""
+    d = Database(ruta_db)
+    try:
+        d.registrar_diagnostico("V100", fecha="2026-12-21", resultado="VACIA",
+                                metodo="TACTO", responsable="Pedro")
+        d.registrar_diagnostico("V101", fecha="2026-12-22", resultado="PREÑADA",
+                                dias_gestacion=60, metodo="ECOGRAFIA")
+        d.registrar_celo("V100", fecha="2026-12-23", am_pm="AM")
+        palp = eventos_finca(d, tipo="PALPACION")
+        assert [e["tag"] for e in palp] == ["V101", "V100"]
+        assert palp[0]["tipo"] == "DIAGNOSTICO"
+        assert palp[0]["descripcion"] == "Preñada · 60 días · Ecografía"
+        assert palp[1]["descripcion"] == "Vacía · Tacto"
+        assert palp[1]["notas"] == "Palpó: Pedro"
+        # Todos los eventos + arete: aparece la palpación (y el celo).
+        tipos_v100 = [e["tipo"] for e in eventos_finca(d, q="V100")]
+        assert "DIAGNOSTICO" in tipos_v100 and "CELO" in tipos_v100
+        celos = eventos_finca(d, tipo="CELO")
+        assert [e["descripcion"] for e in celos] == ["Celo AM"]
+        # El botón borrar del listado manda tipo "diagnostico" y "celo".
+        assert d.eliminar_evento("diagnostico", palp[1]["id"])["ok"]
+        assert d.eliminar_evento("celo", celos[0]["id"])["ok"]
+    finally:
+        d.close()

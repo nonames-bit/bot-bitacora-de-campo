@@ -3917,7 +3917,7 @@ textarea.ronda-campo { resize: vertical; min-height: 64px; }
 .tarea-card.urgente { border-left: 4px solid var(--rojo-alerta); }
 .tarea-card.normal { border-left: 4px solid var(--verde-marca); }
 .tarea-card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
-.cap-potrero-hint { font-size:11px; color:var(--verde-marca); font-weight:600; cursor:pointer; border:1px solid var(--verde-marca); border-radius:999px; padding:2px 8px; margin-left:6px; }
+
 
 /* ==========================================================================
    Diseño híbrido: sidebar agrupada en desktop, barra inferior intacta en móvil
@@ -5455,3 +5455,14 @@ button:active,
 .form-tecnico { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; width: 170px; }
 .form-tecnico input { flex: 1 1 100%; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--borde-fuerte); font-size: 14px; }
 .form-tecnico .tema-btn { padding: 6px 8px; font-size: 12px; }
+/* Chip "último usado" bajo el campo de potrero (Registrar): sin esto heredaba
+   el relleno verde de los botones y quedaba verde sobre verde, ilegible, y en
+   la misma línea que la etiqueta siguiente. Va en su propia línea, claro y pequeño. */
+button.cap-potrero-hint {
+  display: flex; align-items: center; width: fit-content; max-width: 100%;
+  margin: 6px 0 2px; padding: 4px 12px; min-height: 30px;
+  background: var(--verde-marca-pastel); color: var(--verde-marca);
+  border: 1px solid var(--verde-marca); border-radius: 999px; box-shadow: none;
+  font-size: 12.5px; font-weight: 600; text-align: left; white-space: normal;
+}
+button.cap-potrero-hint:hover { background: var(--verde-marca-pastel); filter: brightness(0.97); }
