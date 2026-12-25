@@ -354,6 +354,7 @@
   var TIPOS_EVENTOS_BUSCADOR = [
     ["", "Todos los eventos"], ["PARTO", "Partos"], ["VENTA", "Ventas"], ["MUERTE", "Muertes"],
     ["PERDIDA", "Abortos y pérdidas"], ["TRASLADO", "Traslados"], ["SERVICIO", "Servicios / IA"],
+    ["PALPACION", "Palpaciones"], ["CELO", "Celos"],
     ["TRATAMIENTO", "Tratamientos"], ["PESAJE", "Pesajes"], ["DESTETE", "Destetes"],
     ["SECADO", "Secados"], ["COMPRA", "Compras"], ["DESCARTE", "Descartes"], ["ORDENO", "Pausas de ordeño"]
   ];
@@ -409,6 +410,11 @@
       chipHtml = "<span class='chip gris' style='font-weight:700;'>" + icon("scale", 13) + " Pesaje</span>";
     } else if (tipo === "TRATAMIENTO") {
       chipHtml = "<span class='chip rojo' style='font-weight:700;'>" + icon("pill", 13) + " Tratamiento</span>";
+    } else if (tipo === "DIAGNOSTICO") {
+      var prenada = String(ev.descripcion || "").toUpperCase().indexOf("PREÑADA") === 0;
+      chipHtml = "<span class='chip " + (prenada ? "verde" : "ambar") + "' style='font-weight:700;'>" + icon("stethoscope", 13) + " Palpación</span>";
+    } else if (tipo === "CELO") {
+      chipHtml = "<span class='chip ambar' style='font-weight:700;'>" + icon("flame", 13) + " Celo</span>";
     } else if (tipo === "SERVICIO") {
       var descUpper = (ev.descripcion || "").toUpperCase();
       var esMonta = descUpper.indexOf("MONTA") >= 0 || descUpper.indexOf("MN") === 0 || descUpper.indexOf("TORO") >= 0;
