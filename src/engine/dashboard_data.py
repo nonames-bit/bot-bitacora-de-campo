@@ -434,6 +434,8 @@ GRUPOS_EVENTOS = {
     "PESAJE": ("PESAJE",),
     "TRATAMIENTO": ("TRATAMIENTO",),
     "SERVICIO": ("SERVICIO",),
+    "PALPACION": ("DIAGNOSTICO",),
+    "CELO": ("CELO",),
     "ORDENO": ("PAUSA_ORDENO", "REANUDAR_ORDENO"),
 }
 
@@ -622,6 +624,47 @@ _SQL_EVENTOS_UNION = """
                    COALESCE(s.estado, '') AS notas, s.id AS id
             FROM servicios s
             JOIN animales a ON a.id_animal = s.vaca_id
+
+            UNION ALL
+
+            -- Palpaciones / ecografías (diagnóstico de gestación).
+            SELECT 'DIAGNOSTICO' AS tipo, dg.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   CASE UPPER(COALESCE(dg.resultado, ''))
+                       WHEN 'PREÑADA' THEN 'Preñada'
+                       WHEN 'VACIA' THEN 'Vacía'
+                       ELSE COALESCE(dg.resultado, 'Diagnóstico')
+                   END ||
+                   CASE WHEN dg.dias_gestacion IS NOT NULL AND dg.dias_gestacion > 0
+                        THEN ' · ' || dg.dias_gestacion || ' días' ELSE '' END ||
+                   CASE UPPER(COALESCE(dg.metodo, ''))
+                       WHEN 'TACTO' THEN ' · Tacto'
+                       WHEN 'ECOGRAFIA' THEN ' · Ecografía'
+                       WHEN '' THEN ''
+                       ELSE ' · ' || dg.metodo
+                   END AS descripcion,
+                   TRIM(
+                       COALESCE(NULLIF(TRIM(COALESCE(dg.hallazgo, '')), ''), '') ||
+                       CASE WHEN TRIM(COALESCE(dg.hallazgo, '')) != '' AND TRIM(COALESCE(dg.detalle, '')) != '' THEN ' · ' ELSE '' END ||
+                       TRIM(COALESCE(dg.detalle, '')) ||
+                       CASE WHEN TRIM(COALESCE(dg.responsable, '')) != ''
+                            THEN CASE WHEN TRIM(COALESCE(dg.hallazgo, '')) || TRIM(COALESCE(dg.detalle, '')) != '' THEN ' · ' ELSE '' END
+                                 || 'Palpó: ' || TRIM(dg.responsable)
+                            ELSE '' END
+                   ) AS notas, dg.id AS id
+            FROM diagnosticos_gestacion dg
+            JOIN animales a ON a.id_animal = dg.vaca_id
+
+            UNION ALL
+
+            SELECT 'CELO' AS tipo, ce.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   'Celo' || CASE WHEN TRIM(COALESCE(ce.am_pm, '')) != '' THEN ' ' || UPPER(TRIM(ce.am_pm)) ELSE '' END AS descripcion,
+                   COALESCE(ce.notas, '') AS notas, ce.id AS id
+            FROM celos ce
+            JOIN animales a ON a.id_animal = ce.vaca_id
 """
 
 # Feed adicional (opcional): pausas temporales de ordeño. Solo se
