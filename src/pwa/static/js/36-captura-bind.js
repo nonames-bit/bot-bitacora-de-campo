@@ -1,3 +1,12 @@
+  function ultimoTecnico(clave) {
+    try { return (localStorage.getItem(clave) || "").trim(); } catch (e) { return ""; }
+  }
+
+  function guardarUltimoTecnico(clave, nombre) {
+    if (!nombre) return;
+    try { localStorage.setItem(clave, nombre); } catch (e) { /* sin almacenamiento */ }
+  }
+
   function bindCaptura() {
     var cCampos = document.getElementById("captura-campos");
     var _fotoActual = null;
@@ -125,14 +134,16 @@
       if (fFechaDef && !fFechaDef.value) fFechaDef.value = new Date().toISOString().slice(0, 10);
 
       // Inseminador y Palpador por defecto: usuario en sesión si el campo está presente y vacío
+      // El último que se anotó en este celular; el inseminador, si no hay,
+      // el usuario en sesión. El palpador no se adivina: quien digita no
+      // siempre es quien palpa, y un nombre puesto solo dañaría la evaluación.
       var fInsemDef = document.getElementById("cap-inseminador");
-      if (fInsemDef && !fInsemDef.value && window.__usuarioActual && window.__usuarioActual.nombre) {
-        fInsemDef.value = window.__usuarioActual.nombre;
+      if (fInsemDef && !fInsemDef.value) {
+        fInsemDef.value = ultimoTecnico("ja_ultimo_inseminador")
+          || ((window.__usuarioActual && window.__usuarioActual.nombre) || "");
       }
       var fPalpDef = document.getElementById("cap-palp-responsable");
-      if (fPalpDef && !fPalpDef.value && window.__usuarioActual && window.__usuarioActual.nombre) {
-        fPalpDef.value = window.__usuarioActual.nombre;
-      }
+      if (fPalpDef && !fPalpDef.value) fPalpDef.value = ultimoTecnico("ja_ultimo_palpador");
       cargarListaInseminadores();
 
       var btnNuevoInsCap = document.getElementById("btn-nuevo-inseminador-cap");
@@ -542,7 +553,7 @@
             + "</div>";
         }
         if (d["cap-palp-responsable"]) {
-          h += "<div style='font-size:12px; color:var(--texto-suave);'>" + icon("stethoscope", 12) + "Profesional: <b>" + esc(d["cap-palp-responsable"]) + "</b></div>";
+          h += "<div style='font-size:12px; color:var(--texto-suave);'>" + icon("stethoscope", 12) + "Palpó: <b>" + esc(d["cap-palp-responsable"]) + "</b></div>";
         }
         if (d["cap-notas"]) {
           h += "<div style='margin-top:4px; font-size:12px; font-style:italic;'>" + icon("chat", 12) + esc(d["cap-notas"]) + "</div>";
@@ -1793,7 +1804,8 @@
           payload.vaca_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.tipo_servicio = (q("#cap-tipo-serv") && q("#cap-tipo-serv").value) || "IA";
           payload.toro_pajilla = (q("#cap-toro") && q("#cap-toro").value) || null;
-          payload.inseminador = (q("#cap-inseminador") && q("#cap-inseminador").value) || null;
+          payload.inseminador = (q("#cap-inseminador") && q("#cap-inseminador").value || "").trim() || null;
+          guardarUltimoTecnico("ja_ultimo_inseminador", payload.inseminador);
         } else if (_tipoCapturaActual === "leche") {
           payload.litros = parseFloat(q("#cap-litros") && q("#cap-litros").value) || null;
           payload.notas = (q("#cap-notas") && q("#cap-notas").value) || null;
@@ -1863,6 +1875,7 @@
           payload.peso_kg = parseFloat(q("#cap-peso") && q("#cap-peso").value) || null;
           payload.responsable = (q("#cap-palp-responsable") && q("#cap-palp-responsable").value || "").trim() || null;
           payload.veterinario = payload.responsable;
+          guardarUltimoTecnico("ja_ultimo_palpador", payload.responsable);
           payload.detalle = (q("#cap-notas") && q("#cap-notas").value || "").trim() || null;
           payload.notas = payload.detalle;
         } else if (_tipoCapturaActual === "pajuela") {

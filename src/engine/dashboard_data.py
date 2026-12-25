@@ -255,37 +255,129 @@ def _calcular_novillas_entoradas(vientres, hoy: date) -> list[dict]:
     return out
 
 
+# Evaluación de palpadores: un diagnóstico se comprueba con lo que pasó después.
+_PALP_VENTANA_DIAS = 730        # diagnósticos de los últimos 2 años
+_PALP_PARTO_MAX_POSITIVO = 270  # preñada hoy => pare antes de 270 días
+_PALP_PARTO_MAX_NEGATIVO = 240  # vacía hoy pero parió antes de 240 días => ya tenía 43+ días de preñez
+_PALP_CONTRADICE_DIAS = 150     # vacía o nuevo servicio tras un positivo, sin parto ni aborto en medio
+
+
+def _es_positivo(res: Optional[str]) -> bool:
+    r = (res or "").upper()
+    return "PREÑ" in r or "PREN" in r or "POSITIV" in r or "GESTANTE" in r
+
+
+def _es_negativo(res: Optional[str]) -> bool:
+    r = (res or "").upper()
+    return "VAC" in r or "NEGATIV" in r or "ABIERTA" in r
+
+
 def _evaluacion_palpadores(db: Database, hoy: date) -> list[dict]:
-    """Palpaciones del último año por responsable: cuántas, preñadas/vacías y
-    positivos que un diagnóstico posterior (<= 90 d) contradijo."""
-    desde = (hoy - timedelta(days=365)).isoformat()
+    """Diagnósticos de los últimos 2 años por quien palpó o hizo la eco, y
+    cuántos se comprobaron con lo que pasó después:
+
+    - Preñada bien dicha: la vaca parió antes de 270 días.
+    - Preñada mal dicha (error o pérdida): otra palpación la dio vacía, o la
+      volvieron a servir, antes de 150 días y sin parto ni aborto en medio.
+    - Vacía mal dicha: la vaca parió antes de 240 días (ya tenía 43 días o más
+      de preñez cuando la palparon).
+    - Vacía bien dicha: pasaron 240 días sin ese parto y la vaca sigue en la
+      finca, o hay registros de ella después.
+    Lo que todavía no se puede saber queda como "por comprobar"."""
+    desde = (hoy - timedelta(days=_PALP_VENTANA_DIAS)).isoformat()
     try:
         filas = _filas_dict(db.query(
-            """SELECT COALESCE(NULLIF(TRIM(d.responsable), ''), 'Sin responsable') resp,
-                      d.vaca_id, d.fecha, UPPER(d.resultado) res
+            """SELECT TRIM(COALESCE(d.responsable, '')) resp, d.vaca_id, d.fecha, d.resultado res,
+                      a.tag, a.estado
                FROM diagnosticos_gestacion d JOIN animales a ON a.id_animal = d.vaca_id
-               WHERE d.fecha >= ? ORDER BY d.vaca_id, d.fecha""", (desde,)))
+               WHERE d.fecha >= ? ORDER BY d.vaca_id, d.fecha, d.id""", (desde,)))
+        vacas = sorted({r["vaca_id"] for r in filas})
+        partos: dict = {}
+        cortes: dict = {}   # parto, aborto o pérdida: termina la gestación
+        servicios: dict = {}
+        diags: dict = {}
+        if vacas:
+            marcas = ",".join("?" * len(vacas))
+            for p in db.query(f"SELECT vaca_id, fecha, {SQL_PARTO_REAL} AS es_real FROM partos "
+                              f"WHERE vaca_id IN ({marcas}) AND (id_cria IS NULL OR id_cria != vaca_id)", vacas):
+                d = to_date_safe(p["fecha"])
+                if d:
+                    cortes.setdefault(p["vaca_id"], []).append(d)
+                    if p["es_real"]:
+                        partos.setdefault(p["vaca_id"], []).append(d)
+            for sv in db.query(f"SELECT vaca_id, fecha FROM servicios WHERE vaca_id IN ({marcas})", vacas):
+                d = to_date_safe(sv["fecha"])
+                if d:
+                    servicios.setdefault(sv["vaca_id"], []).append(d)
+            for dg in db.query(f"SELECT vaca_id, fecha, resultado FROM diagnosticos_gestacion "
+                               f"WHERE vaca_id IN ({marcas})", vacas):
+                d = to_date_safe(dg["fecha"])
+                if d:
+                    diags.setdefault(dg["vaca_id"], []).append((d, dg["resultado"]))
     except Exception:
         logger.error("evaluacion_palpadores fallo", exc_info=True)
         return []
+
+    def _hay(lista, a: date, b: date) -> bool:
+        return any(a < x <= b for x in lista)
+
     por: dict[str, dict] = {}
-    for i, r in enumerate(filas):
-        e = por.setdefault(r["resp"], {"responsable": r["resp"], "palpaciones": 0, "prenadas": 0,
-                                       "vacias": 0, "contradichas": 0})
+    for r in filas:
+        f0 = to_date_safe(r["fecha"])
+        positivo, negativo = _es_positivo(r["res"]), _es_negativo(r["res"])
+        if not f0 or not (positivo or negativo):
+            continue
+        nombre = r["resp"] or "Sin anotar"
+        e = por.setdefault(nombre.upper(), {
+            "responsable": nombre, "palpaciones": 0, "prenadas": 0, "vacias": 0,
+            "confirmadas": 0, "errores": 0, "contradichas": 0, "pendientes": 0,
+            "sin_dato": not r["resp"], "lista_errores": []})
         e["palpaciones"] += 1
-        positivo = "PREÑ" in (r["res"] or "") or "POSITIV" in (r["res"] or "")
+        vid = r["vaca_id"]
+        pv, cv = partos.get(vid, []), cortes.get(vid, [])
+        error = None
+        bien = False
         if positivo:
             e["prenadas"] += 1
-            sig = filas[i + 1] if i + 1 < len(filas) else None
-            f0, f1 = to_date_safe(r["fecha"]), to_date_safe(sig["fecha"]) if sig else None
-            if (sig and sig["vaca_id"] == r["vaca_id"] and f0 and f1 and (f1 - f0).days <= 90
-                    and ("VAC" in (sig["res"] or "") or "NEGATIV" in (sig["res"] or ""))):
-                e["contradichas"] += 1
+            lim = f0 + timedelta(days=_PALP_CONTRADICE_DIAS)
+            for f1, res1 in sorted(diags.get(vid, [])):
+                if f0 < f1 <= lim and _es_negativo(res1) and not _hay(cv, f0, f1):
+                    error = f"Preñada, pero el {f1.isoformat()} la palparon vacía"
+                    e["contradichas"] += 1
+                    break
+            if not error:
+                for f1 in sorted(servicios.get(vid, [])):
+                    if f0 < f1 <= lim and not _hay(cv, f0, f1):
+                        error = f"Preñada, pero la volvieron a servir el {f1.isoformat()}"
+                        break
+            bien = not error and _hay(pv, f0, f0 + timedelta(days=_PALP_PARTO_MAX_POSITIVO))
+            listo = (hoy - f0).days > _PALP_PARTO_MAX_POSITIVO
         else:
             e["vacias"] += 1
-    out = sorted(por.values(), key=lambda x: -x["palpaciones"])
+            lim = f0 + timedelta(days=_PALP_PARTO_MAX_NEGATIVO)
+            parto = next((p for p in sorted(pv) if f0 < p <= lim), None)
+            if parto:
+                error = f"Vacía, pero parió el {parto.isoformat()} ({(parto - f0).days} días después)"
+            listo = (hoy - f0).days > _PALP_PARTO_MAX_NEGATIVO
+            if not error and listo:
+                despues = [x for x in pv + servicios.get(vid, []) + [d for d, _ in diags.get(vid, [])] if x > lim]
+                bien = (r["estado"] or "").upper() == "ACTIVO" or bool(despues)
+        if error:
+            e["errores"] += 1
+            e["lista_errores"].append({"tag": r["tag"], "fecha": f0.isoformat(), "motivo": error})
+        elif bien:
+            e["confirmadas"] += 1
+        elif not listo:
+            e["pendientes"] += 1
+    out = sorted(por.values(), key=lambda x: (x["sin_dato"], -x["palpaciones"]))
     for e in out:
         e["pct_prenez"] = round(e["prenadas"] / e["palpaciones"] * 100, 1) if e["palpaciones"] else 0.0
+        comprobadas = e["confirmadas"] + e["errores"]
+        e["comprobadas"] = comprobadas
+        e["pct_acierto"] = round(e["confirmadas"] / comprobadas * 100, 1) if comprobadas else None
+        e["semaforo"] = ("GRIS" if e["pct_acierto"] is None or comprobadas < 5 else
+                         "VERDE" if e["pct_acierto"] >= 95 else "AMARILLO" if e["pct_acierto"] >= 90 else "ROJO")
+        e["lista_errores"].sort(key=lambda x: x["fecha"], reverse=True)
     return out
 
 
@@ -1154,7 +1246,8 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
 
     evaluacion_inseminadores = []
     try:
-        evaluacion_inseminadores = db.evaluar_inseminadores()
+        evaluacion_inseminadores = db.evaluar_inseminadores(
+            desde=(hoy - timedelta(days=_PALP_VENTANA_DIAS)).isoformat())
     except Exception as e:
         logger.error("seccion evaluacion_inseminadores fallo", exc_info=True)
         errores["evaluacion_inseminadores"] = str(e)

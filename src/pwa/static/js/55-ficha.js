@@ -422,6 +422,7 @@
           if (t === "IATF") return "<span class='chip verde' style='font-size:11px; font-weight:700;'>" + icon("sperm", 12) + " IATF</span>";
           return "<span class='chip verde' style='font-size:11px; font-weight:700;'>" + icon("sperm", 12) + " IA</span>";
         }],
+        ["inseminador", "Inseminó", "text", function (v, r) { return celdaTecnico("servicio", r, v); }],
         ["toro_pajilla", "Toro / Pajilla"],
         ["fep_calculada", "FEP", "text", function (v) { return v ? esc(fechaCorta(v)) : "—"; }],
         ["estado", "Estado", "text", function (v) { return chipResultado(v); }]
@@ -436,6 +437,7 @@
       var colsDiag = [
         ["fecha", "Fecha"],
         ["resultado", "Resultado", "text", function (v) { return chipResultado(v); }],
+        ["responsable", "Palpó", "text", function (v, r) { return celdaTecnico("diagnostico", r, v); }],
         ["metodo", "Método", "text", function (v) { return v === "ECOGRAFO" ? "<span class='chip azul' style='font-size:11px;'>" + icon("phone", 12) + "Ecógrafo</span>" : "<span class='chip gris' style='font-size:11px;'>" + icon("hand", 12) + "Tacto</span>"; }],
         ["dias_gestacion", "Días", "text", function (v) { return v ? (esc(v) + " d") : "—"; }],
         ["toro_pajuela", "Toro / Pajilla", "text", function (v) { return v ? esc(v) : "—"; }],

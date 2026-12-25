@@ -5443,3 +5443,15 @@ button:active,
 .rs-tags small { color: var(--texto-suave); }
 .rs-vacio { margin: 8px 0 0; font-size: 13px; color: var(--texto-suave); }
 .rs-actualizar { margin: 4px 0 16px; }
+
+/* Quién palpó / inseminó en la ficha (56-anotar-tecnico.js) */
+.btn-tecnico {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 9px; border-radius: 6px; cursor: pointer;
+  font: inherit; font-size: 12.5px; color: var(--verde-marca);
+  background: transparent; border: 1px dashed var(--borde-fuerte);
+}
+.btn-tecnico.con-nombre { border: none; padding: 2px 0; font-weight: 700; color: var(--texto); text-decoration: underline dotted; }
+.form-tecnico { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; width: 170px; }
+.form-tecnico input { flex: 1 1 100%; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--borde-fuerte); font-size: 14px; }
+.form-tecnico .tema-btn { padding: 6px 8px; font-size: 12px; }

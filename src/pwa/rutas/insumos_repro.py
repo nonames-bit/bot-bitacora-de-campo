@@ -121,6 +121,36 @@ def registrar(app, ctx, h):
         finally:
             db_inst.close()
 
+    @app.post("/api/tecnico-evento")
+    def api_tecnico_evento():
+        """Anota quién palpó un diagnóstico o quién inseminó un servicio ya
+        guardado (los viejos no lo tienen). Solo OWNER y ADMIN; no toca nada más."""
+        if _rol_actual() not in ("OWNER", "ADMIN"):
+            return jsonify({"ok": False, "error": "Solo el dueño o un administrador puede cambiar esto."}), 403
+        datos = request.get_json(silent=True) or {}
+        tabla_col = {"diagnostico": ("diagnosticos_gestacion", "responsable"),
+                     "servicio": ("servicios", "inseminador")}.get(str(datos.get("tipo") or ""))
+        nombre = str(datos.get("nombre") or "").strip()[:80]
+        try:
+            eid = int(datos.get("id"))
+        except (TypeError, ValueError):
+            eid = 0
+        if not tabla_col or not eid or not nombre:
+            return jsonify({"ok": False, "error": "Escriba el nombre."}), 400
+        tabla, col = tabla_col
+        db_inst = _db(db_path)
+        try:
+            cur = db_inst.conn.execute(f"UPDATE {tabla} SET {col} = ? WHERE id = ?", (nombre, eid))
+            db_inst.conn.commit()
+            if not cur.rowcount:
+                return jsonify({"ok": False, "error": "Ese registro ya no existe."}), 404
+            return jsonify({"ok": True, "nombre": nombre})
+        except Exception:
+            logger.exception("Error anotando técnico de %s #%s", tabla, eid)
+            return _error_interno(500)
+        finally:
+            db_inst.close()
+
     @app.get("/api/inseminadores")
     def api_inseminadores():
         db_inst = _db(db_path)
