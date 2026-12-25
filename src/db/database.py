@@ -3783,14 +3783,16 @@ class Database:
         """Resultado de cada servicio (todas las vacas, es historia):
         ``PRENADA`` / ``VACIA`` / ``None`` (todavía sin saber).
 
-        - Si el servicio ya tiene estado (confirmado o fallido por palpación), ese manda.
+        - Si parió 255-305 días después (sin otro servicio en medio), ese servicio
+          la preñó, aunque una palpación la haya dado vacía.
+        - Si no, el estado del servicio (confirmado o fallido por palpación) manda.
         - Si la vaca se volvió a servir después sin parir en medio, ese servicio
           falló (repitió celo), aunque nadie la haya palpado vacía.
         - Si parió 255-305 días después, ese servicio la preñó.
         - Servicios del mismo celo (menos de 3 días entre sí) cuentan como uno.
         Cada palpación o eco NO suma una preñez: la preñez es del servicio."""
         servicios = self.query(
-            "SELECT s.id, s.vaca_id, s.fecha, s.estado, s.toro_pajilla FROM servicios s "
+            "SELECT s.id, s.vaca_id, s.fecha, s.estado, s.toro_pajilla, s.inseminador FROM servicios s "
             "WHERE s.vaca_id IS NOT NULL AND s.fecha IS NOT NULL ORDER BY s.vaca_id, s.fecha, s.id"
         )
         partos = self.query(
@@ -3813,9 +3815,12 @@ class Database:
                 # Mismo celo: un solo servicio; se queda con el estado más informativo.
                 if estado and not lista[-1]["estado"]:
                     lista[-1]["estado"] = estado
+                if not lista[-1]["inseminador"]:
+                    lista[-1]["inseminador"] = sv["inseminador"]
                 continue
             lista.append({"id": sv["id"], "vaca_id": sv["vaca_id"], "fecha": iso(d), "fecha_d": d,
-                          "estado": estado, "toro_pajilla": sv["toro_pajilla"]})
+                          "estado": estado, "toro_pajilla": sv["toro_pajilla"],
+                          "inseminador": sv["inseminador"]})
         lo, hi = self._VENTANA_PARTO_DEL_SERVICIO
         out: list[dict] = []
         for vid, lista in por_vaca.items():
@@ -3825,12 +3830,12 @@ class Database:
                 sig = lista[i + 1]["fecha_d"] if i + 1 < len(lista) else None
                 # El parto es de este servicio solo si no hubo otro servicio entre los dos.
                 parto_ok = any(lo <= (p - d).days <= hi and (sig is None or sig >= p) for p in pv)
-                if sv["estado"] in self._ESTADOS_SERV_PRENADA:
+                # Un parto a tiempo manda sobre una palpación que la dio vacía
+                # (el palpador se equivocó, no el servicio).
+                if sv["estado"] in self._ESTADOS_SERV_PRENADA or parto_ok:
                     res = "PRENADA"
                 elif sv["estado"] in self._ESTADOS_SERV_VACIA:
                     res = "VACIA"
-                elif parto_ok:
-                    res = "PRENADA"
                 elif sig is not None and not any(d < p <= sig for p in pv):
                     res = "VACIA"  # repitió servicio sin parir en medio
                 else:
@@ -6327,41 +6332,69 @@ class Database:
             creado_en=ahora,
         ))
 
-    def evaluar_inseminadores(self) -> list[dict[str, Any]]:
-        """Calcula la efectividad zootécnica de cada inseminador:
-        servicios, diagnosticados, preñadas, vacías, tasa de concepción % y servicios/concepción (S/C).
-        """
+    def evaluar_inseminadores(self, desde: Optional[str] = None) -> list[dict[str, Any]]:
+        """Efectividad de cada inseminador: servicios, preñadas, vacías, tasa de
+        concepción % y servicios por concepción (S/C).
+
+        Cada servicio cuenta una sola vez con su resultado real
+        (``resultados_servicios``): confirmado por palpación, por un parto
+        255-305 días después o fallido porque la vaca se volvió a servir sin
+        parir. Antes se tomaba el primer diagnóstico después del servicio, y
+        si la vaca se servía dos veces antes de palparla, la preñez se le
+        contaba a los dos servicios. Con ``desde`` solo cuentan los servicios
+        de esa fecha en adelante. El nombre se agrupa sin importar mayúsculas."""
         self.sembrar_inseminadores_iniciales()
         cat_map = {ic["nombre"].upper(): ic for ic in self.listar_inseminadores(solo_activos=False)}
-        filas = self.query("""
-            WITH serv_con_diag AS (
-                SELECT s.id AS servicio_id,
-                       s.inseminador,
-                       s.vaca_id,
-                       s.fecha AS fecha_servicio,
-                       (
-                           SELECT dg.resultado
-                           FROM diagnosticos_gestacion dg
-                           WHERE dg.vaca_id = s.vaca_id
-                             AND dg.fecha >= s.fecha
-                           ORDER BY dg.fecha ASC, dg.id ASC
-                           LIMIT 1
-                       ) AS resultado_diag
-                FROM servicios s
-                WHERE s.inseminador IS NOT NULL AND TRIM(s.inseminador) != ''
-            )
-            SELECT scd.inseminador AS nombre,
-                   COUNT(*) AS total_servicios,
-                   SUM(CASE WHEN scd.resultado_diag IS NOT NULL THEN 1 ELSE 0 END) AS diagnosticados,
-                   SUM(CASE WHEN scd.resultado_diag IN ('PREÑADA', 'PRENADA', 'P') THEN 1 ELSE 0 END) AS prenadas,
-                   SUM(CASE WHEN scd.resultado_diag IN ('VACÍA', 'VACIA', 'V') THEN 1 ELSE 0 END) AS vacias,
-                   SUM(CASE WHEN scd.resultado_diag IN ('DUDOSA', 'D') THEN 1 ELSE 0 END) AS dudosas,
-                   MIN(scd.fecha_servicio) AS primer_servicio,
-                   MAX(scd.fecha_servicio) AS ultimo_servicio
-            FROM serv_con_diag scd
-            GROUP BY scd.inseminador
-            ORDER BY total_servicios DESC, prenadas DESC
-        """)
+        servs = self.resultados_servicios()
+        # Si el servicio aún no tiene resultado (p. ej. eco positiva antes del
+        # día 50, que es provisional), vale el primer diagnóstico después del
+        # servicio y antes del siguiente servicio de esa vaca.
+        diags: dict = {}
+        for dg in self.query("SELECT vaca_id, fecha, resultado FROM diagnosticos_gestacion "
+                             "WHERE vaca_id IS NOT NULL AND fecha IS NOT NULL ORDER BY fecha, id"):
+            diags.setdefault(dg["vaca_id"], []).append((iso(dg["fecha"]) or "", (dg["resultado"] or "").upper()))
+        sig_serv: dict = {}
+        por_vaca: dict = {}
+        for sv in servs:
+            por_vaca.setdefault(sv["vaca_id"], []).append(sv)
+        for lista in por_vaca.values():
+            lista.sort(key=lambda x: x["fecha"])
+            for a, b in zip(lista, lista[1:], strict=False):
+                sig_serv[id(a)] = b["fecha"]
+        grupos: dict[str, dict] = {}
+        for sv in servs:
+            nom = (sv.get("inseminador") or "").strip()
+            if not nom or (desde and sv["fecha"] < desde):
+                continue
+            if sv["resultado"] is None:
+                tope = sig_serv.get(id(sv))
+                for f_dg, res in diags.get(sv["vaca_id"], []):
+                    if f_dg >= sv["fecha"] and (tope is None or f_dg < tope):
+                        if res in ("PREÑADA", "PRENADA", "P"):
+                            sv = {**sv, "resultado": "PRENADA"}
+                        elif res in ("VACIA", "VACÍA", "V"):
+                            sv = {**sv, "resultado": "VACIA"}
+                        break
+            g = grupos.setdefault(nom.upper(), {"nombres": {}, "total_servicios": 0, "diagnosticados": 0,
+                                                "prenadas": 0, "vacias": 0, "dudosas": 0,
+                                                "primer_servicio": None, "ultimo_servicio": None})
+            g["nombres"][nom] = g["nombres"].get(nom, 0) + 1
+            g["total_servicios"] += 1
+            if sv["resultado"] == "PRENADA":
+                g["prenadas"] += 1
+                g["diagnosticados"] += 1
+            elif sv["resultado"] == "VACIA":
+                g["vacias"] += 1
+                g["diagnosticados"] += 1
+            f = sv["fecha"]
+            g["primer_servicio"] = min(g["primer_servicio"] or f, f)
+            g["ultimo_servicio"] = max(g["ultimo_servicio"] or f, f)
+        filas = []
+        for clave, g in grupos.items():
+            # El nombre del catálogo manda; si no, la forma más escrita.
+            nombre = (cat_map.get(clave) or {}).get("nombre") or max(g["nombres"].items(), key=lambda x: x[1])[0]
+            filas.append({**g, "nombre": nombre})
+        filas.sort(key=lambda f: (-f["total_servicios"], -f["prenadas"]))
         resultado = []
         nombres_vistos = set()
         for f in filas:
@@ -6373,7 +6406,7 @@ class Database:
             vac = int(f["vacias"] or 0)
             dud = int(f["dudosas"] or 0)
             tasa_concepcion = round((pren / diag) * 100, 1) if diag > 0 else None
-            sc = round(tot / pren, 2) if pren > 0 else None
+            sc = round(diag / pren, 2) if pren > 0 else None
             # Semáforo zootécnico oficial
             if tasa_concepcion is None:
                 semaforo = "gris"

@@ -1425,6 +1425,79 @@
     return h + "</div></div>";
   }
 
+  function chipSemaforoEval(sem, txt) {
+    var c = sem === "VERDE" ? "verde" : (sem === "AMARILLO" ? "ambar" : (sem === "ROJO" ? "rojo" : "gris"));
+    return "<span class='chip " + c + "' style='font-weight:700;'>" + txt + "</span>";
+  }
+
+  function renderEvaluacionPalpadores(lista) {
+    var h = "<div class='card eval-tecnicos' style='padding:16px; margin-bottom:14px; border-left:5px solid #0ea5e9;'>"
+      + "<div style='font-size:14px; font-weight:700; margin-bottom:6px;'>" + icon("stethoscope", 16) + " ¿Qué tan bien palpa cada uno?</div>"
+      + "<p class='aviso' style='margin:0 0 8px;'>Diagnósticos de los últimos 2 años. La app revisa qué pasó después: "
+      + "si dijo <b>preñada</b> y la vaca parió, acertó; si dijo <b>vacía</b> y parió antes de 8 meses, se equivocó; "
+      + "si dijo preñada y la volvieron a servir o la palparon vacía sin aborto anotado, es error o pérdida. "
+      + "Lo reciente queda «por comprobar».</p>";
+    if (!lista.length) return h + vacio("Sin diagnósticos en los últimos 2 años.") + "</div>";
+    h += "<div class='tabla-scroll'><table><tr><th>Palpador</th><th style='text-align:right;'>Diagnósticos</th>"
+      + "<th style='text-align:right;'>Acierto</th><th style='text-align:right;'>Bien</th><th style='text-align:right;'>Errores</th>"
+      + "<th style='text-align:right;'>Por comprobar</th><th style='text-align:right;'>Preñadas / Vacías</th></tr>";
+    h += lista.map(function (p) {
+      var acierto = p.pct_acierto != null ? chipSemaforoEval(p.semaforo, esc(p.pct_acierto) + "%") : "—";
+      var nombre = p.sin_dato ? "<i style='color:var(--texto-suave);'>Sin anotar quién</i>" : "<b>" + esc(p.responsable) + "</b>";
+      return "<tr><td>" + nombre + "</td>"
+        + "<td style='text-align:right; font-weight:700;'>" + (p.palpaciones || 0) + "</td>"
+        + "<td style='text-align:right;'>" + acierto + "</td>"
+        + "<td style='text-align:right;'>" + (p.confirmadas || 0) + "</td>"
+        + "<td style='text-align:right;'>" + (p.errores ? "<b style='color:var(--color-rojo-txt, #dc2626);'>" + p.errores + "</b>" : "0") + "</td>"
+        + "<td style='text-align:right; color:var(--texto-suave);'>" + (p.pendientes || 0) + "</td>"
+        + "<td style='text-align:right;'>" + (p.prenadas || 0) + " / " + (p.vacias || 0) + "</td></tr>";
+    }).join("");
+    h += "</table></div>";
+    var conErrores = lista.filter(function (p) { return p.lista_errores && p.lista_errores.length; });
+    conErrores.forEach(function (p) {
+      h += "<details class='eval-errores' style='margin-top:8px;'><summary style='cursor:pointer; font-size:13px;'>"
+        + "Ver los " + p.lista_errores.length + " errores de " + esc(p.sin_dato ? "sin anotar" : p.responsable) + "</summary><ul style='margin:6px 0 0; padding-left:18px; font-size:12.5px;'>"
+        + p.lista_errores.map(function (x) {
+          return "<li style='margin-bottom:4px;'><a href='#' class='ficha-link' data-ir-ficha='" + esc(x.tag) + "' style='font-weight:700;'>" + esc(x.tag) + "</a> · "
+            + esc(fechaCorta(x.fecha)) + ": " + esc(x.motivo) + "</li>";
+        }).join("") + "</ul></details>";
+    });
+    var sinDato = lista.filter(function (p) { return p.sin_dato; })[0];
+    if (sinDato) {
+      h += "<p class='aviso' style='margin:8px 0 0;'>" + (sinDato.palpaciones === 1 ? "1 diagnóstico no tiene" : sinDato.palpaciones + " diagnósticos no tienen")
+        + " anotado quién palpó. Desde ahora la Palpación lo pide, y en la ficha de la vaca se puede anotar en los viejos.</p>";
+    }
+    return h + "</div>";
+  }
+
+  function renderEvaluacionInseminadores(insems) {
+    var h = "<div class='card eval-tecnicos' style='padding:16px; margin-bottom:14px; background:var(--superficie); border-left:5px solid #8b5cf6;'>"
+      + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;'>"
+      + "<div style='font-size:14px; font-weight:700; color:var(--texto); display:flex; align-items:center; gap:6px;'>"
+      + icon("chartBar", 16) + "¿Qué tan bien insemina cada uno?</div>"
+      + "<button type='button' class='tema-btn' id='btn-nuevo-inseminador' style='font-size:11.5px; padding:5px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; background:var(--superficie-elevada, #f3f4f6); color:var(--texto); border:1px solid var(--borde-fuerte);'>"
+      + icon("userPlus", 13) + "Nuevo Inseminador</button></div>"
+      + "<p class='aviso' style='margin:0 0 8px;'>Servicios de los últimos 2 años. Cada servicio cuenta una vez: preñó si la palparon preñada o parió a tiempo; "
+      + "falló si la palparon vacía o la volvieron a servir. Meta: concepción 55% o más (verde), 45 a 54% (amarillo).</p>";
+    if (!insems.length) return h + vacio("No hay inseminadores registrados. Use el botón «Nuevo Inseminador» o anote el inseminador al registrar un servicio.") + "</div>";
+    h += "<div class='tabla-scroll'><table><tr><th>Inseminador</th><th style='text-align:right;'>Servicios</th>"
+      + "<th style='text-align:right;'>Concepción</th><th style='text-align:right;'>Preñaron</th><th style='text-align:right;'>Fallaron</th>"
+      + "<th style='text-align:right;'>Por saber</th><th style='text-align:right;'>Serv. por preñez</th></tr>";
+    h += insems.map(function (ins) {
+      var tasaTxt = ins.tasa_concepcion_pct != null ? chipSemaforoEval(ins.semaforo, esc(ins.tasa_concepcion_pct) + "%") : "—";
+      var scTxt = ins.servicios_por_concepcion != null ? ins.servicios_por_concepcion.toFixed(1) : "—";
+      var badgeUser = ins.es_usuario_sistema ? " <span class='chip azul' style='font-size:10px; padding:2px 5px;'>Usuario App</span>" : "";
+      return "<tr><td><b>" + esc(ins.inseminador) + "</b>" + badgeUser + "</td>"
+        + "<td style='text-align:right; font-weight:700;'>" + (ins.total_ias || 0) + "</td>"
+        + "<td style='text-align:right;'>" + tasaTxt + "</td>"
+        + "<td style='text-align:right;'>" + (ins.prenadas || 0) + "</td>"
+        + "<td style='text-align:right;'>" + (ins.vacias || 0) + "</td>"
+        + "<td style='text-align:right; color:var(--texto-suave);'>" + (ins.pendientes_diagnostico || 0) + "</td>"
+        + "<td style='text-align:right; font-family:var(--font-mono);'>" + scTxt + "</td></tr>";
+    }).join("");
+    return h + "</table></div></div>";
+  }
+
   function renderRepro(d) {
     var h = "<div class='seccion-head-barra repro-head-barra'>"
       + "<h3>" + icon("sperm", 22) + "Reproducción</h3>"
@@ -1610,55 +1683,9 @@
     h += "</div>";
 
     h += marcaPestana("indicadores");
-    // Evaluación de palpadores: palpaciones del último año por responsable.
-    h += "<div class='card' style='padding:16px; margin-bottom:14px; border-left:5px solid #0ea5e9;'>"
-      + "<div style='font-size:14px; font-weight:700; margin-bottom:6px;'>" + icon("stethoscope", 16) + " Evaluación de palpadores (último año)</div>"
-      + "<p class='aviso' style='margin:0 0 8px;'>«Contradichas»: preñadas que otro diagnóstico dio vacías en menos de 90 días (error o pérdida).</p>"
-      + tabla(d.evaluacion_palpadores, [
-        ["responsable", "Responsable"], ["palpaciones", "Palpaciones", "num"],
-        ["prenadas", "Preñadas", "num"], ["vacias", "Vacías", "num"],
-        ["pct_prenez", "% preñez", "text", function (v) { return esc(v) + "%"; }],
-        ["contradichas", "Contradichas", "text", function (v) { return v ? "<span class='chip ambar'>" + esc(v) + "</span>" : "0"; }]
-      ], "Sin palpaciones registradas en el último año.")
-      + "</div>";
-
-    // Evaluación y Efectividad de Inseminadores
-    var insems = d.evaluacion_inseminadores || [];
-
-    h += "<div class='card' style='padding:16px; margin-bottom:14px; background:var(--superficie); border-left:5px solid #8b5cf6;'>"
-      + "<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;'>"
-      + "<div style='font-size:14px; font-weight:700; color:var(--texto); display:flex; align-items:center; gap:6px;'>"
-      + icon("chartBar", 16) + "Evaluación & Efectividad de Inseminadores"
-      + "</div>"
-      + "<button type='button' class='tema-btn' id='btn-nuevo-inseminador' style='font-size:11.5px; padding:5px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; background:var(--superficie-elevada, #f3f4f6); color:var(--texto); border:1px solid var(--borde-fuerte);'>"
-      + icon("userPlus", 13) + "Nuevo Inseminador</button>"
-      + "</div>"
-      + "<div style='font-size:12px; color:var(--texto-suave); margin-bottom:12px;'>"
-      + "Monitoreo zootécnico del desempeño por técnico: tasa de concepción y servicios requeridos por preñez."
-      + "</div>";
-
-    if (insems.length) {
-      h += "<div class='tabla-scroll'><table><tr><th>Inseminador / Técnico</th><th style='text-align:right;'>Total IAs</th><th style='text-align:right;'>Preñadas</th><th style='text-align:right;'>Vacías</th><th style='text-align:right;'>Concepción</th><th style='text-align:right;'>Serv / Conc (S/C)</th><th>Teléfono</th></tr>";
-      h += insems.map(function (ins) {
-        var semColor = ins.semaforo === "VERDE" ? "verde" : (ins.semaforo === "AMARILLO" ? "ambar" : (ins.semaforo === "ROJO" ? "rojo" : "gris"));
-        var tasaTxt = ins.tasa_concepcion_pct != null ? (ins.tasa_concepcion_pct + "%") : "—";
-        var scTxt = ins.servicios_por_concepcion != null ? (ins.servicios_por_concepcion.toFixed(1)) : "—";
-        var badgeUser = ins.es_usuario_sistema ? "<span class='chip azul' style='font-size:10px; padding:2px 5px; margin-left:5px;'>Usuario App</span>" : "";
-        return "<tr>"
-          + "<td><b>" + esc(ins.inseminador) + "</b>" + badgeUser + "</td>"
-          + "<td style='text-align:right; font-weight:700;'>" + (ins.total_ias || 0) + "</td>"
-          + "<td style='text-align:right; color:var(--verde-marca, #16a34a); font-weight:700;'>" + (ins.prenadas || 0) + "</td>"
-          + "<td style='text-align:right; color:var(--color-rojo-txt, #dc2626);'>" + (ins.vacias || 0) + "</td>"
-          + "<td style='text-align:right;'><span class='chip " + semColor + "' style='font-weight:700; font-size:12px;'>" + tasaTxt + "</span></td>"
-          + "<td style='text-align:right; font-family:var(--font-mono); font-weight:600;'>" + scTxt + "</td>"
-          + "<td style='font-size:12px; color:var(--texto-suave);'>" + esc(ins.telefono || "—") + "</td>"
-          + "</tr>";
-      }).join("");
-      h += "</table></div>";
-    } else {
-      h += vacio("No hay inseminadores registrados. Use el botón «Nuevo Inseminador» para darlos de alta o registre servicios por IA.");
-    }
-    h += "</div>";
+    // Evaluación de palpadores e inseminadores (últimos 2 años).
+    h += renderEvaluacionPalpadores(d.evaluacion_palpadores || []);
+    h += renderEvaluacionInseminadores(d.evaluacion_inseminadores || []);
 
     // 1. Tarjeta Destacada: Índice de Fertilidad Oficial (Software Ganadero)
     var ifInfo = d.indice_fertilidad || {};
@@ -7561,7 +7588,7 @@
         + "<div style='flex:1;'><label>Condición corporal (1 a 5): <select id='cap-cc' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'>" + opcionesCC() + "</select></label></div>"
         + "<div style='flex:1;'><label>Peso actual (kg, opcional): <input type='number' step='0.5' id='cap-peso' placeholder='ej. 450' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "</div>"
-        + "<label>Veterinario / Profesional: <input id='cap-palp-responsable' list='dl-responsables' placeholder='ej. Jaime, Pipe, Sebas...' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
+        + "<label>¿Quién palpó o hizo la eco? <input id='cap-palp-responsable' list='dl-responsables' required placeholder='Nombre del veterinario o palpador' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Observaciones / Detalle: <input id='cap-notas' placeholder='ej. Confirmación ecográfica 45 días' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
     } else if (tipo === "pajuela") {
       h += "<label>Código o Nombre del Toro: <input id='cap-paj-toro' placeholder='ej. GUZ-01 / DON FULANO' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
@@ -7723,6 +7750,15 @@
     return h;
   }
 
+  function ultimoTecnico(clave) {
+    try { return (localStorage.getItem(clave) || "").trim(); } catch (e) { return ""; }
+  }
+
+  function guardarUltimoTecnico(clave, nombre) {
+    if (!nombre) return;
+    try { localStorage.setItem(clave, nombre); } catch (e) { /* sin almacenamiento */ }
+  }
+
   function bindCaptura() {
     var cCampos = document.getElementById("captura-campos");
     var _fotoActual = null;
@@ -7850,14 +7886,16 @@
       if (fFechaDef && !fFechaDef.value) fFechaDef.value = new Date().toISOString().slice(0, 10);
 
       // Inseminador y Palpador por defecto: usuario en sesión si el campo está presente y vacío
+      // El último que se anotó en este celular; el inseminador, si no hay,
+      // el usuario en sesión. El palpador no se adivina: quien digita no
+      // siempre es quien palpa, y un nombre puesto solo dañaría la evaluación.
       var fInsemDef = document.getElementById("cap-inseminador");
-      if (fInsemDef && !fInsemDef.value && window.__usuarioActual && window.__usuarioActual.nombre) {
-        fInsemDef.value = window.__usuarioActual.nombre;
+      if (fInsemDef && !fInsemDef.value) {
+        fInsemDef.value = ultimoTecnico("ja_ultimo_inseminador")
+          || ((window.__usuarioActual && window.__usuarioActual.nombre) || "");
       }
       var fPalpDef = document.getElementById("cap-palp-responsable");
-      if (fPalpDef && !fPalpDef.value && window.__usuarioActual && window.__usuarioActual.nombre) {
-        fPalpDef.value = window.__usuarioActual.nombre;
-      }
+      if (fPalpDef && !fPalpDef.value) fPalpDef.value = ultimoTecnico("ja_ultimo_palpador");
       cargarListaInseminadores();
 
       var btnNuevoInsCap = document.getElementById("btn-nuevo-inseminador-cap");
@@ -8267,7 +8305,7 @@
             + "</div>";
         }
         if (d["cap-palp-responsable"]) {
-          h += "<div style='font-size:12px; color:var(--texto-suave);'>" + icon("stethoscope", 12) + "Profesional: <b>" + esc(d["cap-palp-responsable"]) + "</b></div>";
+          h += "<div style='font-size:12px; color:var(--texto-suave);'>" + icon("stethoscope", 12) + "Palpó: <b>" + esc(d["cap-palp-responsable"]) + "</b></div>";
         }
         if (d["cap-notas"]) {
           h += "<div style='margin-top:4px; font-size:12px; font-style:italic;'>" + icon("chat", 12) + esc(d["cap-notas"]) + "</div>";
@@ -9518,7 +9556,8 @@
           payload.vaca_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.tipo_servicio = (q("#cap-tipo-serv") && q("#cap-tipo-serv").value) || "IA";
           payload.toro_pajilla = (q("#cap-toro") && q("#cap-toro").value) || null;
-          payload.inseminador = (q("#cap-inseminador") && q("#cap-inseminador").value) || null;
+          payload.inseminador = (q("#cap-inseminador") && q("#cap-inseminador").value || "").trim() || null;
+          guardarUltimoTecnico("ja_ultimo_inseminador", payload.inseminador);
         } else if (_tipoCapturaActual === "leche") {
           payload.litros = parseFloat(q("#cap-litros") && q("#cap-litros").value) || null;
           payload.notas = (q("#cap-notas") && q("#cap-notas").value) || null;
@@ -9588,6 +9627,7 @@
           payload.peso_kg = parseFloat(q("#cap-peso") && q("#cap-peso").value) || null;
           payload.responsable = (q("#cap-palp-responsable") && q("#cap-palp-responsable").value || "").trim() || null;
           payload.veterinario = payload.responsable;
+          guardarUltimoTecnico("ja_ultimo_palpador", payload.responsable);
           payload.detalle = (q("#cap-notas") && q("#cap-notas").value || "").trim() || null;
           payload.notas = payload.detalle;
         } else if (_tipoCapturaActual === "pajuela") {
@@ -15664,6 +15704,7 @@
           if (t === "IATF") return "<span class='chip verde' style='font-size:11px; font-weight:700;'>" + icon("sperm", 12) + " IATF</span>";
           return "<span class='chip verde' style='font-size:11px; font-weight:700;'>" + icon("sperm", 12) + " IA</span>";
         }],
+        ["inseminador", "Inseminó", "text", function (v, r) { return celdaTecnico("servicio", r, v); }],
         ["toro_pajilla", "Toro / Pajilla"],
         ["fep_calculada", "FEP", "text", function (v) { return v ? esc(fechaCorta(v)) : "—"; }],
         ["estado", "Estado", "text", function (v) { return chipResultado(v); }]
@@ -15678,6 +15719,7 @@
       var colsDiag = [
         ["fecha", "Fecha"],
         ["resultado", "Resultado", "text", function (v) { return chipResultado(v); }],
+        ["responsable", "Palpó", "text", function (v, r) { return celdaTecnico("diagnostico", r, v); }],
         ["metodo", "Método", "text", function (v) { return v === "ECOGRAFO" ? "<span class='chip azul' style='font-size:11px;'>" + icon("phone", 12) + "Ecógrafo</span>" : "<span class='chip gris' style='font-size:11px;'>" + icon("hand", 12) + "Tacto</span>"; }],
         ["dias_gestacion", "Días", "text", function (v) { return v ? (esc(v) + " d") : "—"; }],
         ["toro_pajuela", "Toro / Pajilla", "text", function (v) { return v ? esc(v) : "—"; }],
@@ -16442,6 +16484,81 @@
       });
     }
   }
+
+  /* ===== Quién palpó / quién inseminó, en la ficha =====
+     Cada diagnóstico muestra quién lo hizo y cada servicio quién inseminó.
+     Los registros viejos no lo tienen: el dueño o un administrador puede
+     anotarlo ahí mismo con "Anotar" (o corregirlo tocando el nombre). */
+
+  function puedeAnotarTecnico() {
+    var rol = window.__usuarioActual && window.__usuarioActual.rol;
+    return rol === "OWNER" || rol === "ADMIN";
+  }
+
+  function celdaTecnico(tipo, r, nombre) {
+    r = r || {};
+    var monta = tipo === "servicio" && /MONTA|^MN$/i.test(String(r.tipo_servicio || ""));
+    if (monta && !nombre) return "—";
+    var puede = puedeAnotarTecnico() && r.id;
+    var attrs = " data-accion-tecnico='" + esc(tipo) + "' data-id='" + esc(r.id) + "' data-nombre='" + esc(nombre || "") + "'";
+    if (nombre) {
+      if (!puede) return "<b>" + esc(nombre) + "</b>";
+      return "<button type='button' class='btn-tecnico con-nombre'" + attrs + " title='Corregir'>" + esc(nombre) + "</button>";
+    }
+    if (!puede) return "<span style='color:var(--texto-suave);'>Sin anotar</span>";
+    return "<button type='button' class='btn-tecnico'" + attrs + ">" + icon("plus", 12) + "Anotar</button>";
+  }
+
+  function abrirEditorTecnico(btn) {
+    var tipo = btn.getAttribute("data-accion-tecnico");
+    var id = btn.getAttribute("data-id");
+    var celda = btn.parentNode;
+    var lista = tipo === "servicio" ? "dl-inseminadores-ficha" : "dl-responsables";
+    var nombres = tipo === "servicio"
+      ? (window.__evaluacionInseminadores || []).map(function (x) { return x.inseminador; })
+      : (window.__responsablesSugeridos || []);
+    var dl = tipo === "servicio" ? "<datalist id='dl-inseminadores-ficha'>" + nombres.map(function (n) {
+      return "<option value='" + esc(n) + "'>";
+    }).join("") + "</datalist>" : "";
+    var original = celda.innerHTML;
+    celda.innerHTML = "<form class='form-tecnico'>" + dl
+      + "<input list='" + lista + "' value='" + esc(btn.getAttribute("data-nombre") || "") + "' placeholder='" + (tipo === "servicio" ? "¿Quién inseminó?" : "¿Quién palpó?") + "' enterkeyhint='done' required>"
+      + "<button type='submit' class='tema-btn'>Guardar</button>"
+      + "<button type='button' class='tema-btn btn-cancelar-tecnico'>Cancelar</button></form>";
+    var form = celda.querySelector("form");
+    var input = form.querySelector("input");
+    input.focus();
+    form.querySelector(".btn-cancelar-tecnico").addEventListener("click", function () { celda.innerHTML = original; });
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var nombre = input.value.trim();
+      if (!nombre) return;
+      if (!navigator.onLine) { mostrarToast("Esto necesita señal. Inténtelo cuando tenga internet.", "ambar"); return; }
+      fetch("/api/tecnico-evento", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipo: tipo, id: parseInt(id, 10), nombre: nombre })
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok || !res.d.ok) { mostrarToast((res.d && res.d.error) || "No se pudo guardar.", "rojo"); return; }
+          celda.innerHTML = celdaTecnico(tipo, { id: id }, res.d.nombre);
+          mostrarToast("Guardado", "verde");
+          var cache = window.__ultimaFicha && (tipo === "servicio" ? window.__ultimaFicha.servicios : window.__ultimaFicha.diagnosticos);
+          (cache || []).forEach(function (x) {
+            if (String(x.id) === String(id)) x[tipo === "servicio" ? "inseminador" : "responsable"] = res.d.nombre;
+          });
+        })
+        .catch(function () { mostrarToast("Sin conexión. No se guardó.", "rojo"); });
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-accion-tecnico]");
+    if (!btn) return;
+    e.preventDefault();
+    abrirEditorTecnico(btn);
+  });
 
   /* ---------- Carga de datos ---------- */
   // Skeleton mimético por tipo de vista (más pulido que un bloque genérico).

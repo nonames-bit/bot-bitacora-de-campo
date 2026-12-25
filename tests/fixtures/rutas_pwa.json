@@ -904,6 +904,13 @@
 ]
 ],
 [
+"/api/tecnico-evento",
+"api_tecnico_evento",
+[
+"POST"
+]
+],
+[
 "/api/telemetria/lote",
 "telemetria_lote_dispositivo",
 [
