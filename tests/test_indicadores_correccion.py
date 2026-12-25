@@ -128,3 +128,30 @@ def test_parto_se_atribuye_al_ultimo_servicio(db):
     k = db.kpis_reproductivos_concepcion()
     assert k["total_prenadas"] == 1 and k["total_vacias"] == 1
     assert k["servicios_por_concepcion"] == 2.0
+
+
+def test_tramos_traen_la_lista_de_vacas(db):
+    """Tocar un tramo de Días Abiertos / IEP muestra qué vacas son y dónde están."""
+    # V5 activa: dos partos (IEP 400) y vacía hace 100 días sin servir.
+    db.registrar_animal("V5", sexo="Hembra", estado="ACTIVO", fecha_nacimiento=d(2500))
+    db.registrar_parto("V5", fecha=d(500), sexo_cria="Macho")
+    db.registrar_parto("V5", fecha=d(100), sexo_cria="Hembra")
+    # V6 vendida: su IEP sigue contando (es historia) pero sin potrero.
+    db.registrar_animal("V6", sexo="Hembra", estado="VENDIDO", fecha_nacimiento=d(2500))
+    db.registrar_parto("V6", fecha=d(900), sexo_cria="Macho")
+    db.registrar_parto("V6", fecha=d(490), sexo_cria="Macho")
+    r = datos_reproduccion(db)
+
+    da = {t["tramo"]: t for t in r["distribucion_dias_abiertos"]}
+    vacas = da["91-120"]["animales"]
+    assert [v["tag"] for v in vacas] == ["V5"]
+    assert vacas[0]["dias"] == 100 and vacas[0]["ult_servicio"] is None
+    assert vacas[0]["potrero"]
+    assert da["0-90"]["animales"] == []
+
+    iep = {t["tramo"]: t for t in r["distribucion_iep"]}
+    t = iep["396-425"]
+    assert t["cantidad"] == 2 and t["activas"] == 1
+    assert [v["tag"] for v in t["animales"]] == ["V5", "V6"]  # activas primero
+    assert t["animales"][0]["desde"] == d(500) and t["animales"][0]["hasta"] == d(100)
+    assert t["animales"][1]["activa"] is False and t["animales"][1]["potrero"] is None
