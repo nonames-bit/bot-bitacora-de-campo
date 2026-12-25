@@ -5444,6 +5444,27 @@ button:active,
 .rs-vacio { margin: 8px 0 0; font-size: 13px; color: var(--texto-suave); }
 .rs-actualizar { margin: 4px 0 16px; }
 
+/* ---------- Encabezado con el celular acostado (641px - 1150px) ----------
+   El encabezado va en una sola fila y nada se podía encoger: con el celular
+   en horizontal (unos 700-900 px de ancho) los botones de ayuda, avisos y
+   Salir se salían de la barra verde y la página quedaba más ancha que la
+   pantalla (franja vacía a la derecha). Ahora el nombre y el usuario se
+   encogen, la vaquita ocupa menos y en pantallas medianas se quita la fecha
+   y el texto de "Buscar animal" (queda la lupa). */
+@media (min-width: 641px) and (max-width: 1150px) {
+  header { max-width: 100%; }
+  header .marca-titulo { flex: 1 1 auto; min-width: 0; }
+  header .marca-textos { min-width: 0; }
+  header #user-badge { min-width: 0; flex-shrink: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  header .header-pasto { flex: 0 1 70px !important; min-width: 44px; max-width: 70px; }
+  header .acciones { flex-shrink: 0; }
+}
+@media (min-width: 641px) and (max-width: 1000px) {
+  header .reloj { display: none; }
+  header .btn-buscar-header .btn-txt-desktop { display: none; }
+  header .btn-buscar-header { padding: 0 10px !important; }
+}
+
 /* Chip "último usado" bajo el campo de potrero (Registrar): sin esto heredaba
    el relleno verde de los botones y quedaba verde sobre verde, ilegible, y en
    la misma línea que la etiqueta siguiente. Va en su propia línea, claro y pequeño. */
