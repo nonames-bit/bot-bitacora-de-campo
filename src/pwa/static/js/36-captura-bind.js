@@ -1393,10 +1393,13 @@
         var chk = document.getElementById("cap-destetar-cria");
         var info = document.getElementById("cap-destetar-cria-info");
         if (!chk || !info || !fVaca) return;
+        var wrapPot = document.getElementById("cap-pot-cria-secado-wrap");
         var timer = null;
         var actualizar = function () {
           _criaSecado = null;
           var vaca = fVaca.value.trim();
+          // Potrero de la cría: solo se pide cuando se marca el destete.
+          if (wrapPot) wrapPot.style.display = chk.checked ? "" : "none";
           if (!chk.checked) { info.textContent = ""; return; }
           if (!vaca) { info.textContent = "Escriba primero el arete de la vaca."; return; }
           if (!navigator.onLine) { info.textContent = "Sin señal: la cría sin destetar se busca al sincronizar."; return; }
@@ -1778,6 +1781,9 @@
           payload.notas = (q("#cap-notas") && q("#cap-notas").value) || "";
           payload.destetar_cria = !!(q("#cap-destetar-cria") && q("#cap-destetar-cria").checked);
           if (payload.destetar_cria && _criaSecado) payload.cria_tag = _criaSecado;
+          if (payload.destetar_cria) {
+            payload.potrero_cria = (q("#cap-pot-cria-secado") && q("#cap-pot-cria-secado").value || "").trim() || null;
+          }
         } else if (_tipoCapturaActual === "pesaje") {
           payload.animal_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.peso_kg = parseFloat(q("#cap-peso") && q("#cap-peso").value) || null;

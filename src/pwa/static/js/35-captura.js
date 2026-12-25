@@ -258,6 +258,7 @@
         + "<label>Observaciones: <input id='cap-notas' placeholder='ej. Se secó sola, sin problema' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label style='display:flex; align-items:center; gap:8px; font-weight:600; margin:6px 0 2px 0; cursor:pointer;'><input type='checkbox' id='cap-destetar-cria' style='width:20px; height:20px;'> Destetar también la cría (opcional)</label>"
         + "<div id='cap-destetar-cria-info' style='font-size:12.5px; color:var(--texto-suave); margin:-2px 0 2px 2px; min-height:16px;'></div>"
+        + "<div id='cap-pot-cria-secado-wrap' style='display:none;'><label>Potrero para donde va la cría (opcional): <input id='cap-pot-cria-secado' placeholder='ej. Levante' list='dl-potreros' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<p class='aviso' style='margin:2px 0;'>Registra que esta vaca dejó de ordeñarse. Si marca la casilla, el destete de su cría se guarda como otro evento aparte.</p>";
     } else if (tipo === "pesaje") {
       h += "<label>Arete / Tag del animal: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
