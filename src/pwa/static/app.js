@@ -1758,16 +1758,20 @@
         + "<div style='font-size:14px; font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:6px;'>"
         + icon("chartBar", 16) + "Distribución de Frecuencias [Días Abiertos]"
         + "</div>"
-        + "<div style='font-size:12px; color:var(--texto-suave); margin-bottom:12px;'>Desglose de vacas abiertas según tramos de días postparto</div>"
+        + "<div style='font-size:12px; color:var(--texto-suave); margin-bottom:12px;'>Desglose de vacas abiertas según tramos de días postparto. Toca un tramo para ver cuáles son y dónde están.</div>"
         + "<div style='display:flex; flex-direction:column; gap:6px;'>";
-      d.distribucion_dias_abiertos.forEach(function (tr) {
+      window.__tramosRepro = window.__tramosRepro || {};
+      window.__tramosRepro.da = d.distribucion_dias_abiertos;
+      d.distribucion_dias_abiertos.forEach(function (tr, i) {
         var barColor = (tr.tramo === "0-90" || tr.tramo === "91-120") ? "var(--verde-marca)" : (tr.tramo === "121-150" || tr.tramo === "151-180" ? "#D97706" : "#DC2626");
-        h += "<div style='display:flex; align-items:center; gap:8px; font-size:12px;'>"
+        var tocable = tr.cantidad > 0 ? " role='button' tabindex='0' data-tramo-repro='da' data-tramo-idx='" + i + "' class='tramo-repro-tocable'" : "";
+        h += "<div" + tocable + " style='display:flex; align-items:center; gap:8px; font-size:12px; padding:3px 0;" + (tr.cantidad > 0 ? " cursor:pointer;" : "") + "'>"
           + "<span style='width:65px; font-weight:600; white-space:nowrap; text-align:right;'>" + tr.tramo + " d</span>"
           + "<div style='flex:1; background:rgba(0,0,0,0.06); height:16px; border-radius:4px; overflow:hidden;'>"
           + "<div style='width:" + Math.max(tr.pct, tr.cantidad > 0 ? 3 : 0) + "%; background:" + barColor + "; height:100%; border-radius:4px; transition:width 0.3s;'></div>"
           + "</div>"
           + "<span style='width:75px; font-weight:700; color:var(--texto);'>" + tr.cantidad + " (" + tr.pct + "%)</span>"
+          + "<span style='width:14px; font-size:18px; font-weight:700; color:var(--verde-marca);'>" + (tr.cantidad > 0 ? "›" : "") + "</span>"
           + "</div>";
       });
       h += "</div></div>";
@@ -1779,15 +1783,19 @@
         + "<div style='font-size:14px; font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:6px;'>"
         + icon("calendar", 16) + "Intervalo Entre Partos (IEP) por Tramos"
         + "</div>"
-        + "<div style='font-size:12px; color:var(--texto-suave); margin-bottom:12px;'>Frecuencias de partos consecutivos en el hato</div>"
+        + "<div style='font-size:12px; color:var(--texto-suave); margin-bottom:12px;'>Frecuencias de partos consecutivos en el hato. Toca un cuadro para ver las vacas.</div>"
         + "<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px;'>";
-      d.distribucion_iep.forEach(function (tr) {
+      window.__tramosRepro = window.__tramosRepro || {};
+      window.__tramosRepro.iep = d.distribucion_iep;
+      d.distribucion_iep.forEach(function (tr, i) {
         var cBg = tr.tramo === "<365" || tr.tramo === "365-395" ? "rgba(16,185,129,0.12)" : (tr.tramo === "396-425" || tr.tramo === "426-455" ? "rgba(245,158,11,0.12)" : "rgba(239,68,68,0.12)");
         var cBdr = tr.tramo === "<365" || tr.tramo === "365-395" ? "var(--verde-marca)" : (tr.tramo === "396-425" || tr.tramo === "426-455" ? "#D97706" : "#DC2626");
-        h += "<div style='border:1px solid " + cBdr + "; background:" + cBg + "; padding:10px; border-radius:8px; text-align:center;'>"
+        var tocableIep = tr.cantidad > 0 ? " role='button' tabindex='0' data-tramo-repro='iep' data-tramo-idx='" + i + "' class='tramo-repro-tocable'" : "";
+        h += "<div" + tocableIep + " style='border:1px solid " + cBdr + "; background:" + cBg + "; padding:10px; border-radius:8px; text-align:center;" + (tr.cantidad > 0 ? " cursor:pointer;" : "") + "'>"
           + "<div style='font-size:12px; font-weight:600;'>" + tr.tramo + " días</div>"
           + "<div style='font-size:18px; font-weight:800; margin:2px 0;'>" + tr.cantidad + "</div>"
           + "<div style='font-size:11px; color:var(--texto-suave);'>" + tr.pct + "%</div>"
+          + (tr.cantidad > 0 ? "<div style='font-size:11px; font-weight:700; color:var(--verde-marca); margin-top:4px;'>Ver vacas ›</div>" : "")
           + "</div>";
       });
       h += "</div></div>";
@@ -2222,6 +2230,107 @@
       });
     }
   }
+
+  // Tocar un tramo de "Días Abiertos" o de "IEP" (Reproducción) abre la
+  // lista de vacas de ese tramo: arete (abre ficha), días, potrero donde
+  // está hoy y, en días abiertos, si ya se sirvió después del parto. Los
+  // datos vienen en la misma respuesta de Reproducción, así que funciona
+  // también sin señal si la pantalla ya estaba cargada.
+  function abrirTramoRepro(tipo, idx) {
+    var lista = (window.__tramosRepro || {})[tipo] || [];
+    var tr = lista[idx];
+    if (!tr) return;
+    var previo = document.getElementById("modal-animales-lista") || document.getElementById("modal-animales-potrero");
+    if (previo) previo.remove();
+    var esIep = tipo === "iep";
+    var vacas = tr.animales || [];
+    var titulo = esIep ? ("IEP " + tr.tramo + " días") : ("Días abiertos " + tr.tramo + " d");
+    var resumen = esIep
+      ? (tr.cantidad + " intervalos entre partos · " + (tr.activas || 0) + " de vacas que siguen en la finca")
+      : (tr.cantidad + " vaca(s) vacías con " + tr.tramo + " días de paridas");
+
+    var filas = vacas.map(function (v) {
+      var potHtml = v.potrero
+        ? "<a href='#' data-listar-potrero='" + esc(v.potrero) + "' style='color:var(--texto); text-decoration:none;'>" + icon("mapPin", 12) + "<b>" + esc(v.potrero) + "</b></a>"
+        : "";
+      var detalle = "<b style='color:var(--texto);'>" + esc(v.dias) + " días</b> · ";
+      if (esIep) {
+        detalle += "Parió " + esc(fechaCorta(v.desde)) + " y " + esc(fechaCorta(v.hasta));
+        if (!v.activa) detalle += " · <span class='chip gris' style='font-size:10.5px; padding:1px 6px;'>" + esc((v.estado || "Ya no está").toLowerCase()) + "</span>";
+      } else {
+        detalle += "Parió " + esc(fechaCorta(v.ult_parto)) + " · "
+          + (v.ult_servicio ? "Servida " + esc(fechaCorta(v.ult_servicio)) : "<span style='color:#DC2626; font-weight:700;'>Sin servir</span>");
+      }
+      var busca = (v.tag + " " + (v.potrero || "") + " " + (v.estado || "")).toLowerCase();
+      return "<div class='tramo-repro-fila' data-busqueda='" + esc(busca) + "' data-activa='" + (esIep && !v.activa ? "0" : "1") + "'"
+        + " style='display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--borde-suave);" + (esIep && !v.activa ? " opacity:0.7;" : "") + "'>"
+        + "<div style='flex:1; min-width:0;'>"
+        + "<div style='display:flex; align-items:center; gap:8px; flex-wrap:wrap;'>"
+        + "<a href='#' class='ficha-link' data-ir-ficha='" + esc(v.tag) + "' style='font-weight:800; font-size:15px; color:var(--verde-marca); text-decoration:none;'>" + icon("cow", 14) + esc(v.tag) + "</a>"
+        + potHtml
+        + "</div>"
+        + "<div style='font-size:12.5px; color:var(--texto-suave); margin-top:2px;'>" + detalle + "</div>"
+        + "</div>"
+        + "</div>";
+    }).join("");
+
+    var filtroActivas = esIep && (tr.activas || 0) < vacas.length
+      ? "<label style='display:flex; align-items:center; gap:6px; font-size:13px; margin:0 0 8px;'><input type='checkbox' id='tramo-repro-solo-activas'" + ((tr.activas || 0) > 0 ? " checked" : "") + "> Solo las que siguen en la finca</label>"
+      : "";
+
+    var html = "<div id='modal-animales-lista' class='modal-overlay' style='display:flex;'>"
+      + "<div class='modal-contenido' style='max-width:560px; width:100%; max-height:88vh; display:flex; flex-direction:column;'>"
+      + "<div class='modal-header'><b>" + icon("cow", 16) + " " + esc(titulo) + "</b>"
+      + "<button type='button' class='modal-cerrar' id='btn-cerrar-tramo-repro' aria-label='Cerrar'>" + icon("xmark", 16) + "</button></div>"
+      + "<div style='padding:12px 14px; overflow-y:auto; flex:1;'>"
+      + "<div style='font-size:12.5px; color:var(--texto-suave); margin-bottom:8px;'>" + esc(resumen) + ". Toca el arete para abrir la ficha o el potrero para ver qué hay ahí.</div>"
+      + filtroActivas
+      + "<input type='search' id='tramo-repro-buscar' placeholder='Buscar arete o potrero...' autocomplete='off' style='width:100%; box-sizing:border-box; margin-bottom:6px;'>"
+      + "<div id='tramo-repro-lista'>" + (filas || "<p class='aviso'>Sin vacas en este tramo.</p>") + "</div>"
+      + "<div id='tramo-repro-conteo' style='margin-top:8px; font-size:11.5px; color:var(--texto-suave); text-align:right;'></div>"
+      + "</div></div></div>";
+
+    var wrap = document.createElement("div");
+    wrap.innerHTML = html;
+    document.body.appendChild(wrap.firstChild);
+    var ov = document.getElementById("modal-animales-lista");
+    function cerrar() { if (ov) ov.remove(); }
+    document.getElementById("btn-cerrar-tramo-repro").addEventListener("click", cerrar);
+    ov.addEventListener("click", function (e) { if (e.target === ov) cerrar(); });
+
+    var inp = document.getElementById("tramo-repro-buscar");
+    var chk = document.getElementById("tramo-repro-solo-activas");
+    var cnt = document.getElementById("tramo-repro-conteo");
+    function filtrar() {
+      var q = (inp.value || "").trim().toLowerCase();
+      var solo = chk && chk.checked;
+      var vis = 0;
+      ov.querySelectorAll(".tramo-repro-fila").forEach(function (f) {
+        var ok = (!q || (f.getAttribute("data-busqueda") || "").indexOf(q) >= 0)
+          && (!solo || f.getAttribute("data-activa") === "1");
+        f.style.display = ok ? "" : "none";
+        if (ok) vis++;
+      });
+      cnt.textContent = "Mostrando " + vis + " de " + vacas.length;
+    }
+    inp.addEventListener("input", filtrar);
+    if (chk) chk.addEventListener("change", filtrar);
+    filtrar();
+  }
+
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-tramo-repro]");
+    if (!el) return;
+    e.preventDefault();
+    abrirTramoRepro(el.getAttribute("data-tramo-repro"), parseInt(el.getAttribute("data-tramo-idx"), 10));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var el = e.target.closest && e.target.closest("[data-tramo-repro]");
+    if (!el) return;
+    e.preventDefault();
+    abrirTramoRepro(el.getAttribute("data-tramo-repro"), parseInt(el.getAttribute("data-tramo-idx"), 10));
+  });
   // ---------- Calculadora reproductiva (Reproducción → pestaña "Calculadora") ----------
   // Cuentas de fechas para cuando no hay registro: "se sirvió hoy, ¿cuándo pare?",
   // "parió hoy, ¿cuándo la sirvieron?", "está preñada de X meses". No guarda nada:

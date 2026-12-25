@@ -1206,7 +1206,8 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
                    (SELECT dg.resultado FROM diagnosticos_gestacion dg WHERE dg.vaca_id = a.id_animal ORDER BY dg.fecha DESC, dg.id DESC LIMIT 1) AS ult_diag_res,
                    (SELECT MAX(dg.fecha) FROM diagnosticos_gestacion dg WHERE dg.vaca_id = a.id_animal) AS ult_diag_fecha,
                    (SELECT MAX(s.fecha) FROM servicios s WHERE s.vaca_id = a.id_animal) AS ult_serv_fecha,
-                   (SELECT MAX(c.fecha) FROM celos c WHERE c.vaca_id = a.id_animal) AS ult_celo_fecha
+                   (SELECT MAX(c.fecha) FROM celos c WHERE c.vaca_id = a.id_animal) AS ult_celo_fecha,
+                   (SELECT pt.nombre FROM potreros pt WHERE pt.id = {POTRERO_VIGENTE_SUBQUERY}) AS potrero
             FROM animales a
             WHERE a.estado = 'ACTIVO' AND (a.sexo IS NULL OR LOWER(SUBSTR(a.sexo, 1, 1)) = 'h')
         """
@@ -1217,6 +1218,8 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
 
         tramos_da_order = ["0-90", "91-120", "121-150", "151-180", "181-210", "211-240", "241-270", "271-300", ">300"]
         conteo_da = {t: 0 for t in tramos_da_order}
+        # Las vacas de cada tramo, para poder tocarlo y ver cuáles son.
+        animales_da: dict[str, list] = {t: [] for t in tramos_da_order}
         total_vacas_abiertas = 0
 
         for r in vientres_filas:
@@ -1260,12 +1263,22 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
                         if tr in conteo_da:
                             conteo_da[tr] += 1
                             total_vacas_abiertas += 1
+                            f_serv = str(r["ult_serv_fecha"] or "")[:10]
+                            animales_da[tr].append({
+                                "tag": r["tag"],
+                                "dias": dias_p,
+                                "ult_parto": str(ult_p)[:10],
+                                # Servicio después del último parto (si no, "sin servir").
+                                "ult_servicio": f_serv if f_serv and f_serv > str(ult_p)[:10] else None,
+                                "potrero": r["potrero"] or SIN_POTRERO_LABEL,
+                            })
 
         indice_fert = calcular_indice_fertilidad(total_prenadas, vacas_descanso, total_vientres)
         for t in tramos_da_order:
             cnt = conteo_da[t]
             pct = round((cnt / total_vacas_abiertas) * 100, 1) if total_vacas_abiertas > 0 else 0.0
-            dist_da.append({"tramo": t, "cantidad": cnt, "pct": pct})
+            vacas_tramo = sorted(animales_da[t], key=lambda x: -x["dias"])
+            dist_da.append({"tramo": t, "cantidad": cnt, "pct": pct, "animales": vacas_tramo})
     except Exception as e:
         logger.error("seccion indice_fertilidad_sg fallo", exc_info=True)
         errores["indice_fertilidad_sg"] = str(e)
@@ -1273,21 +1286,53 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
     # Distribución de IEP por tramos (Software Ganadero)
     dist_iep = []
     try:
-        iep_filas = [{"iep_dias": d} for d in db.intervalos_entre_partos()]
+        iep_filas = db.intervalos_entre_partos_detalle()
+        # Arete, estado y potrero de cada vaca (el IEP es historia: incluye
+        # vacas vendidas o muertas; el potrero solo se muestra si sigue activa).
+        info_vacas: dict = {}
+        ids_vacas = sorted({f["vaca_id"] for f in iep_filas})
+        for i in range(0, len(ids_vacas), 500):
+            lote = ids_vacas[i:i + 500]
+            marcas = ",".join("?" * len(lote))
+            for r in db.query(
+                f"""SELECT a.id_animal, a.tag, a.estado,
+                           (SELECT pt.nombre FROM potreros pt WHERE pt.id = {POTRERO_VIGENTE_SUBQUERY}) AS potrero
+                    FROM animales a WHERE a.id_animal IN ({marcas})""",
+                tuple(lote),
+            ):
+                info_vacas[r["id_animal"]] = r
         tramos_iep_order = ["<365", "365-395", "396-425", "426-455", "456-485", ">485"]
         conteo_iep = {t: 0 for t in tramos_iep_order}
+        animales_iep: dict[str, list] = {t: [] for t in tramos_iep_order}
         total_obs_iep = 0
         for f in iep_filas:
-            dias = f["iep_dias"]
+            dias = f["dias"]
             if dias and dias > 0:
                 tr = tramo_iep(int(dias))
                 if tr in conteo_iep:
                     conteo_iep[tr] += 1
                     total_obs_iep += 1
+                    iv = info_vacas.get(f["vaca_id"])
+                    if iv is None:
+                        continue
+                    activa = (iv["estado"] or "") == "ACTIVO"
+                    animales_iep[tr].append({
+                        "tag": iv["tag"],
+                        "dias": int(dias),
+                        "desde": f["desde"],
+                        "hasta": f["hasta"],
+                        "activa": activa,
+                        "estado": iv["estado"] or "",
+                        "potrero": (iv["potrero"] or SIN_POTRERO_LABEL) if activa else None,
+                    })
         for t in tramos_iep_order:
             cnt = conteo_iep[t]
             pct = round((cnt / total_obs_iep) * 100, 1) if total_obs_iep > 0 else 0.0
-            dist_iep.append({"tramo": t, "cantidad": cnt, "pct": pct})
+            # Primero las que siguen en la finca, luego los partos más recientes.
+            lista = sorted(animales_iep[t], key=lambda x: x["hasta"], reverse=True)
+            lista.sort(key=lambda x: not x["activa"])
+            dist_iep.append({"tramo": t, "cantidad": cnt, "pct": pct, "animales": lista,
+                             "activas": sum(1 for x in lista if x["activa"])})
     except Exception as e:
         logger.error("seccion dist_iep fallo", exc_info=True)
         errores["dist_iep"] = str(e)

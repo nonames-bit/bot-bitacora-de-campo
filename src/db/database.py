@@ -3961,6 +3961,11 @@ class Database:
         aborto o reabsorción no es un parto, así que no parte el intervalo en
         dos (parto -> aborto -> parto es UN intervalo, del primero al último
         parto). Gemelos (2 filas el mismo día) cuentan una vez."""
+        return [i["dias"] for i in self.intervalos_entre_partos_detalle()]
+
+    def intervalos_entre_partos_detalle(self) -> list[dict]:
+        """Lo mismo que ``intervalos_entre_partos`` pero con la vaca y las dos
+        fechas de parto: [{vaca_id, dias, desde, hasta}]."""
         filas = self.query(
             "SELECT vaca_id, fecha FROM partos WHERE vaca_id IS NOT NULL AND fecha IS NOT NULL "
             "AND (id_cria IS NULL OR id_cria != vaca_id) "
@@ -3971,12 +3976,14 @@ class Database:
             d = to_date(f["fecha"])
             if d:
                 por_vaca.setdefault(f["vaca_id"], []).append(d)
-        out: list[int] = []
-        for fechas in por_vaca.values():
+        out: list[dict] = []
+        for vaca_id, fechas in por_vaca.items():
             for i in range(1, len(fechas)):
                 dias = (fechas[i] - fechas[i - 1]).days
                 if dias > 0:
-                    out.append(dias)
+                    out.append({"vaca_id": vaca_id, "dias": dias,
+                                "desde": fechas[i - 1].isoformat(),
+                                "hasta": fechas[i].isoformat()})
         return out
 
     def iep_promedio_hato(self, umbral_max_dias: Optional[int] = 730) -> Optional[dict]:
