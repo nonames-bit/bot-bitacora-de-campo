@@ -491,8 +491,19 @@
         }],
         ["responsable", "Profesional"]
       ], "Sin diagnósticos recientes.");
+    var diasCelos = d.dias_celos_recientes || 60;
     h += "<h4>" + icon("flame") + "Celos recientes</h4>"
-      + tabla(d.celos_recientes, [["tag", "Vaca"], ["fecha", "Fecha"], ["am_pm", "AM/PM"]], "Sin celos recientes.");
+      + "<p class='aviso' style='margin:0 0 8px;'>Últimos " + esc(diasCelos) + " días. Una monta o una inseminación también cuentan como celo de la vaca ese día.</p>"
+      + tabla(d.celos_recientes, [
+        ["tag", "Vaca", "text", function (v) { return enlaceFicha(v); }],
+        ["fecha", "Fecha", "text", function (v) { return esc(fechaCorta(v)); }],
+        ["origen", "Cómo se vio", "text", function (v, r) {
+          var am = r && r.am_pm ? " " + String(r.am_pm).toUpperCase() : "";
+          if (v === "MONTA") return "Monta" + (r.toro ? " · " + esc(r.toro) : "");
+          if (v === "IA") return "Inseminación" + (r.toro ? " · " + esc(r.toro) : "");
+          return "Celo" + esc(am);
+        }]
+      ], "Sin celos en los últimos " + diasCelos + " días.");
     h += "<h4>" + icon("alert") + "Eco / Palpación pendientes</h4>"
       + tabla(d.eco_palp_pendientes, [
         ["tipo_alerta", "Tipo"],

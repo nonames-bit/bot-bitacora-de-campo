@@ -89,6 +89,35 @@ TOLERANCIA_PARTO_FEP_DIAS = 15     # parto en [FEP-15, hoy] cubre la FEP
 DIAS_ABIERTOS_MIN_SIN_PROGRAMAR = 60  # días abiertos mínimos para "sin programar"
 DIAS_ENTORADA = 365                # primer parto en los últimos 12 meses
 DIAS_SERVICIOS_REALIZADOS = 30     # ventana default del listado de servicios
+DIAS_CELOS_RECIENTES = 60          # "Celos recientes" en Reproducción (~3 ciclos)
+
+# Celos observados = celos anotados + servicios que delatan un celo: una
+# monta natural (el toro solo monta a la vaca en celo) o una IA hecha sobre
+# celo visto (regla AM-PM). La IATF NO cuenta: es a tiempo fijo, sin celo.
+# Una misma vaca y fecha cuenta una sola vez (celo anotado + su monta).
+# Columnas: vaca_id, fecha, am_pm, origen ('CELO' / 'MONTA' / 'IA'), toro.
+SQL_CELOS_OBSERVADOS = """
+    SELECT c.vaca_id AS vaca_id, SUBSTR(c.fecha, 1, 10) AS fecha, c.am_pm AS am_pm,
+           'CELO' AS origen, '' AS toro
+    FROM celos c
+    WHERE c.fecha IS NOT NULL
+    UNION ALL
+    SELECT s.vaca_id, SUBSTR(s.fecha, 1, 10), '',
+           CASE WHEN UPPER(COALESCE(s.tipo_servicio, '')) IN ('MONTA', 'MN', 'MONTA_NATURAL')
+                THEN 'MONTA' ELSE 'IA' END,
+           COALESCE(s.toro_pajilla, '')
+    FROM servicios s
+    WHERE s.fecha IS NOT NULL
+      AND UPPER(COALESCE(s.tipo_servicio, '')) != 'IATF'
+      AND NOT EXISTS (SELECT 1 FROM celos c2
+                      WHERE c2.vaca_id = s.vaca_id
+                        AND SUBSTR(c2.fecha, 1, 10) = SUBSTR(s.fecha, 1, 10))
+      AND NOT EXISTS (SELECT 1 FROM servicios s2
+                      WHERE s2.vaca_id = s.vaca_id
+                        AND SUBSTR(s2.fecha, 1, 10) = SUBSTR(s.fecha, 1, 10)
+                        AND UPPER(COALESCE(s2.tipo_servicio, '')) != 'IATF'
+                        AND s2.id < s.id)
+"""
 
 # Resumen reproductivo por vientre ACTIVO: una sola consulta correlacionada
 # alimenta "debían haber parido", "sin programar", "proyección de celos" y
@@ -898,7 +927,12 @@ def conteos_tablero(db: Database, potrero: Optional[str] = None) -> dict:
         errores["partos_7d"] = str(e)
         partos_7d = 0
     try:
-        celos_7d = _cnt("celos")
+        r_celos = db.query_one(
+            f"SELECT COUNT(*) n FROM ({SQL_CELOS_OBSERVADOS}) e JOIN animales a ON a.id_animal = e.vaca_id "
+            f"WHERE a.estado = 'ACTIVO' AND e.fecha >= ? AND e.fecha <= ?{filtro_pot}",
+            (hace7, hoy_iso) + params,
+        )
+        celos_7d = int(r_celos["n"]) if r_celos else 0
     except Exception as e:
         logger.error("seccion celos_7d fallo", exc_info=True)
         errores["celos_7d"] = str(e)
@@ -1086,10 +1120,13 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
         errores["fep_30d"] = str(e)
         fep = []
     try:
+        desde_celos = (hoy - timedelta(days=DIAS_CELOS_RECIENTES)).isoformat()
         celos = _filas_dict(db.query(
-            """SELECT a.tag, c.fecha, c.am_pm FROM celos c
-               JOIN animales a ON a.id_animal = c.vaca_id
-               WHERE a.estado = 'ACTIVO' ORDER BY c.fecha DESC LIMIT 20"""))
+            f"""SELECT a.tag, co.fecha, co.am_pm, co.origen, co.toro
+               FROM ({SQL_CELOS_OBSERVADOS}) co
+               JOIN animales a ON a.id_animal = co.vaca_id
+               WHERE a.estado = 'ACTIVO' AND co.fecha >= ? AND co.fecha <= ?
+               ORDER BY co.fecha DESC LIMIT 30""", (desde_celos, hoy_iso_repro)))
     except Exception as e:
         logger.error("seccion celos_recientes fallo", exc_info=True)
         errores["celos_recientes"] = str(e)
@@ -1373,6 +1410,7 @@ def datos_reproduccion(db: Database, desde: Optional[str] = None, hasta: Optiona
     out: dict[str, Any] = {
         "fep_30d": fep,
         "celos_recientes": celos,
+        "dias_celos_recientes": DIAS_CELOS_RECIENTES,
         "diagnosticos": diags,
         "eco_palp_pendientes": pendientes,
         "condicion_corporal_critica": cc_critica,
