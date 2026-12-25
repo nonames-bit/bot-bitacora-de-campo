@@ -1834,7 +1834,7 @@ class Database:
         return fila is not None
 
     def destetar_cria_al_secar(self, vaca_tag, fecha=None, cria_tag=None,
-                               registrado_por=None) -> Optional[str]:
+                               potrero_cria=None, registrado_por=None) -> Optional[str]:
         """Casilla "Destetar también la cría" del Secado: registra el destete
         (evento aparte) de la cría activa sin destetar de la vaca. Devuelve
         el arete de la cría destetada, o None si no había ninguna. No
@@ -1855,7 +1855,10 @@ class Database:
             tag = cria["tag"] if cria else ""
         if not tag:
             return None
-        self.registrar_destete(tag, fecha=fecha, notas="Destetada junto con el secado de la madre",
+        # Si se eligió potrero para la cría, registrar_destete guarda el
+        # traslado (motivo "Destete") igual que el formulario de Destete.
+        self.registrar_destete(tag, fecha=fecha, potrero_cria=potrero_cria or None,
+                               notas="Destetada junto con el secado de la madre",
                                registrado_por=registrado_por)
         return tag
 

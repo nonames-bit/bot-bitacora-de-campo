@@ -7618,6 +7618,7 @@
         + "<label>Observaciones: <input id='cap-notas' placeholder='ej. Se secó sola, sin problema' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label style='display:flex; align-items:center; gap:8px; font-weight:600; margin:6px 0 2px 0; cursor:pointer;'><input type='checkbox' id='cap-destetar-cria' style='width:20px; height:20px;'> Destetar también la cría (opcional)</label>"
         + "<div id='cap-destetar-cria-info' style='font-size:12.5px; color:var(--texto-suave); margin:-2px 0 2px 2px; min-height:16px;'></div>"
+        + "<div id='cap-pot-cria-secado-wrap' style='display:none;'><label>Potrero para donde va la cría (opcional): <input id='cap-pot-cria-secado' placeholder='ej. Levante' list='dl-potreros' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<p class='aviso' style='margin:2px 0;'>Registra que esta vaca dejó de ordeñarse. Si marca la casilla, el destete de su cría se guarda como otro evento aparte.</p>";
     } else if (tipo === "pesaje") {
       h += "<label>Arete / Tag del animal: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
@@ -9265,10 +9266,13 @@
         var chk = document.getElementById("cap-destetar-cria");
         var info = document.getElementById("cap-destetar-cria-info");
         if (!chk || !info || !fVaca) return;
+        var wrapPot = document.getElementById("cap-pot-cria-secado-wrap");
         var timer = null;
         var actualizar = function () {
           _criaSecado = null;
           var vaca = fVaca.value.trim();
+          // Potrero de la cría: solo se pide cuando se marca el destete.
+          if (wrapPot) wrapPot.style.display = chk.checked ? "" : "none";
           if (!chk.checked) { info.textContent = ""; return; }
           if (!vaca) { info.textContent = "Escriba primero el arete de la vaca."; return; }
           if (!navigator.onLine) { info.textContent = "Sin señal: la cría sin destetar se busca al sincronizar."; return; }
@@ -9650,6 +9654,9 @@
           payload.notas = (q("#cap-notas") && q("#cap-notas").value) || "";
           payload.destetar_cria = !!(q("#cap-destetar-cria") && q("#cap-destetar-cria").checked);
           if (payload.destetar_cria && _criaSecado) payload.cria_tag = _criaSecado;
+          if (payload.destetar_cria) {
+            payload.potrero_cria = (q("#cap-pot-cria-secado") && q("#cap-pot-cria-secado").value || "").trim() || null;
+          }
         } else if (_tipoCapturaActual === "pesaje") {
           payload.animal_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.peso_kg = parseFloat(q("#cap-peso") && q("#cap-peso").value) || null;

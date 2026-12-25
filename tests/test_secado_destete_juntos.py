@@ -20,6 +20,7 @@ def db_file(tmp_path):
     d = Database(ruta)
     d.create_tables()
     d.registrar_potrero(nombre="Vacas Secas", codigo="VS")
+    d.registrar_potrero(nombre="Levante", codigo="LV")
     d.registrar_animal("V50", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2020-01-01")
     d.registrar_parto(vaca_tag="V50", fecha="2026-02-01", sexo_cria="MACHO", id_cria_tag="V50M")
     d.registrar_animal("V60", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2020-01-01")
@@ -99,3 +100,34 @@ def test_destete_secar_madre_ya_secada_no_duplica(client, db_file):
 def test_destete_sin_casilla_no_seca(client, db_file):
     _sync(client, "destete", {"cria_tag": "V50M", "vaca_tag": "V50"}, "d3")
     assert _conteo(db_file, "secados", "V50") == 0
+
+
+def test_secado_destetar_cria_con_potrero_de_la_cria(client, db_file):
+    """Al marcar "Destetar también la cría" se puede elegir a qué potrero va
+    la cría; la vaca va a su propio "Potrero nuevo"."""
+    _sync(client, "secado", {"animal_tag": "V50", "destetar_cria": True, "cria_tag": "V50M",
+                             "potrero_destino": "Vacas Secas", "potrero_cria": "Levante"}, "s5")
+    d = Database(db_file)
+    try:
+        cria = d.resolve_animal("V50M")
+        vaca = d.resolve_animal("V50")
+        lev = d.resolve_potrero("Levante")
+        vs = d.resolve_potrero("Vacas Secas")
+        fila = d.query_one("SELECT potrero_cria FROM destetes WHERE animal_id = ?", (cria,))
+        assert fila["potrero_cria"] == lev
+        assert d.potrero_vigente_de_animal(cria) == lev
+        assert d.potrero_vigente_de_animal(vaca) == vs
+    finally:
+        d.close()
+
+
+def test_secado_destetar_cria_sin_potrero_no_mueve_cria(client, db_file):
+    _sync(client, "secado", {"animal_tag": "V50", "destetar_cria": True,
+                             "potrero_destino": "Vacas Secas"}, "s6")
+    d = Database(db_file)
+    try:
+        cria = d.resolve_animal("V50M")
+        n = d.query_one("SELECT COUNT(*) AS n FROM traslados WHERE animal_id = ?", (cria,))["n"]
+        assert n == 0
+    finally:
+        d.close()

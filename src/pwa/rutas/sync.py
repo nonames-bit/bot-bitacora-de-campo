@@ -274,6 +274,7 @@ def registrar(app, ctx, h):
                             vaca_tag=payload.get("animal_tag") or payload.get("vaca_tag") or payload.get("tag"),
                             fecha=fecha,
                             cria_tag=payload.get("cria_tag"),
+                            potrero_cria=payload.get("potrero_cria"),
                             registrado_por=uid,
                         )
                     _guardar_foto_evento(db_sync, payload, tipo, fecha, uid)
