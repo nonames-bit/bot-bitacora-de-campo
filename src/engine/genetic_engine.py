@@ -316,7 +316,60 @@ def normalizar_nombre_raza(nombre_raza: str) -> str:
         "I": "Indeterminado",
         "M": "Mestizo",
     }
-    return mapeo.get(r_up, r)
+    if r_up in mapeo:
+        return mapeo[r_up]
+
+    # Variantes con tildes, puntos, guiones o espacios de más ("Cebu  comercial",
+    # "CEBÚ-COMERCIAL", "Holstein R"): se comparan sin tildes ni signos para no
+    # mostrar la misma raza dos veces en las listas.
+    clave = clave_raza(r)
+    if not clave:
+        return r
+    mapeo_plegado = {clave_raza(k): v for k, v in mapeo.items() if len(k) > 1}
+    if clave in mapeo_plegado:
+        return mapeo_plegado[clave]
+    for prefijo, canonica in _PREFIJOS_RAZA:
+        if clave == prefijo or clave.startswith(prefijo + " "):
+            return canonica
+    for canonica in CATALOGO_RAZAS_PREDEFINIDAS:
+        if clave_raza(canonica) == clave:
+            return canonica
+    return r
+
+
+# Raza escrita con una palabra extra ("Cebú comercial puro", "Brahman rojo
+# registrado"): se queda con la raza base. El orden importa (Holstein Rojo antes
+# que Holstein).
+_PREFIJOS_RAZA = [
+    ("CEBU", "Cebú Comercial"),
+    ("HOLSTEIN ROJO", "Holstein Rojo"),
+    ("HOLSTEIN R", "Holstein Rojo"),
+    ("HOLSTEIN COLORADO", "Holstein Rojo"),
+    ("HOLSTEIN", "Holstein"),
+    ("BRAHMAN", "Brahman"),
+    ("BRANGUS", "Brangus"),
+    ("ANGUS", "Angus"),
+    ("GYR", "Gyr"),
+    ("GIR", "Gyr"),
+    ("GUZERA", "Guzerá"),
+    ("GUZERAT", "Guzerá"),
+    ("PARDO SUIZO", "Pardo Suizo"),
+    ("ROMOSINUANO", "Romosinuano"),
+    ("JERSEY", "Jersey"),
+    ("NELORE", "Nelore"),
+    ("GIROLANDO", "Girolando"),
+]
+
+
+def clave_raza(nombre: str) -> str:
+    """Nombre de raza sin tildes, signos ni espacios de más, en mayúsculas.
+    Sirve para comparar: "Cebú  comercial." y "CEBU COMERCIAL" dan lo mismo."""
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", str(nombre or ""))
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = re.sub(r"[^0-9A-Za-z]+", " ", t)
+    return " ".join(t.upper().split())
 
 
 def clasificar_animal_zootecnico(
@@ -926,3 +979,25 @@ def nombre_raza_sg(raza: Optional[str]) -> Optional[str]:
         return raza
     cod = m.group(1).zfill(2)
     return CATALOGO_RAZAS_SG_DEFECTO.get(cod, raza)
+
+
+def catalogo_razas_sin_repetir(razas_extra: list[str]) -> list[str]:
+    """Lista de razas para elegir: el catálogo fijo más las que ya están
+    guardadas en la finca, una sola vez cada raza.
+
+    Dos nombres son la misma raza si coinciden sin tildes, mayúsculas ni signos
+    ("Cebú Comercial", "CEBU COMERCIAL", "Cebu comercial."). Gana la forma del
+    catálogo fijo. Se quitan los tipos de Software Ganadero que no son una raza
+    (Taurino, Cebuino, Indeterminado...), salvo Mestizo que sí se usa al elegir.
+    """
+    vistos: dict[str, str] = {}
+    for nombre in list(CATALOGO_RAZAS_PREDEFINIDAS) + list(razas_extra or []):
+        n = normalizar_nombre_raza(nombre or "").strip()
+        if not n or (n in _NO_RAZAS and n != "Mestizo"):
+            continue
+        if n.isupper() and len(n) > 3:
+            n = n.title()
+        clave = clave_raza(n)
+        if clave and clave not in vistos:
+            vistos[clave] = n
+    return [vistos[k] for k in sorted(vistos)]

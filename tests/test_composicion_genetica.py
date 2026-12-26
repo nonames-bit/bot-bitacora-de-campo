@@ -308,3 +308,27 @@ def test_datos_genetica_resumen_panel(tmp_path):
     assert any(p["fraccion"] == "3/4" for p in d["patrones_cruces"])
     assert any(p["grado_codigo"] == "INDET" for p in d["patrones_cruces"])
 
+
+
+def test_catalogo_razas_sin_repetidas():
+    """La lista de razas no repite la misma raza escrita de otra forma
+    (Cebú / CEBU COMERCIAL / Cebu  comercial) ni muestra tipos que no son raza."""
+    from src.engine.genetic_engine import catalogo_razas_sin_repetir, normalizar_nombre_raza
+
+    lista = catalogo_razas_sin_repetir([
+        "Cebu  comercial", "CEBÚ-COMERCIAL", "cebú", "Cebú comercial puro",
+        "Cebuino", "Taurino", "Indeterminado", "SAHIWAL", "Sahiwal",
+        "Holstein R", "Brahman rojo registrado", "Girolando 5/8", "NORMANDO",
+    ])
+    assert lista.count("Cebú Comercial") == 1
+    assert not [r for r in lista if r.lower().startswith("ceb") and r != "Cebú Comercial"]
+    assert "Taurino" not in lista and "Cebuino" not in lista and "Indeterminado" not in lista
+    assert "Mestizo" in lista
+    assert lista.count("Sahiwal") == 1 and "SAHIWAL" not in lista
+    assert "Holstein Rojo" in lista and "Normando" in lista
+    assert len(lista) == len({r.lower() for r in lista})
+    # Lo que ya funcionaba sigue igual
+    assert normalizar_nombre_raza("Gyrolando") == "Girolando"
+    assert normalizar_nombre_raza("GIR") == "Gyr"
+    assert normalizar_nombre_raza("C") == "Cebuino"
+    assert normalizar_nombre_raza("Holstein Negro") == "Holstein"

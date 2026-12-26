@@ -17828,7 +17828,7 @@
       + "<b style='display:inline-flex; align-items:center; gap:6px;'>" + icon("dna", 16) + "Composición Genética · Arete " + esc(tagActual) + "</b>"
       + "<button type='button' class='modal-cerrar' id='btn-cerrar-comp-modal' aria-label='Cerrar'>" + icon("xmark", 16) + "</button>"
       + "</div>"
-      + "<form id='form-comp-racial' style='padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; flex:1;'>"
+      + "<form id='form-comp-racial' style='padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; overflow-x:hidden; flex:1; min-width:0;'>"
       + "<div class='aviso' style='font-size:12.5px; line-height:1.4; margin:0;'>"
       + icon("dna", 14) + "<b>Ingreso multi-raza & cruces zootécnicos</b><br>"
       + "Seleccione las razas del animal e ingrese los porcentajes. El sistema traducirá automáticamente a fracciones estándar (1/2, 3/4, 7/8, PC). La suma total debe ser <b>100%</b>."
@@ -17944,20 +17944,21 @@
     function crearFilaHtml(razaVal, pctVal) {
       var row = document.createElement("div");
       row.className = "comp-fila";
-      row.style.cssText = "display:flex; gap:8px; align-items:center; background:var(--superficie); padding:8px 10px; border-radius:8px; border:1px solid var(--borde-fuerte);";
-
-      row.innerHTML = "<div style='flex:3; min-width:110px;'>"
+      // El acomodo (una o dos líneas según el ancho) vive en style.css (.comp-fila).
+      // Antes era flex con anchos mínimos fijos que sumaban más que la ventana en
+      // celular: la caneca quedaba por fuera y había que desplazar hacia un lado.
+      row.innerHTML = "<div class='comp-fila-raza'>"
         + "<input class='comp-raza-input' list='dl-catalogo-razas' placeholder='Raza (ej. Brahman)' value='" + esc(razaVal || "") + "' required style='width:100%; padding:7px; border-radius:6px; border:1px solid var(--borde); font-weight:600; box-sizing:border-box;'>"
         + "</div>"
-        + "<div style='flex:2; min-width:80px; position:relative;'>"
-        + "<input type='number' step='any' min='0' max='100' class='comp-pct-input' placeholder='%' value='" + (pctVal !== undefined ? pctVal : "") + "' required style='width:100%; padding:7px 20px 7px 7px; border-radius:6px; border:1px solid var(--borde); font-weight:700; box-sizing:border-box;'>"
-        + "<span style='position:absolute; right:7px; top:8px; font-size:12px; color:var(--texto-suave); font-weight:bold;'>%</span>"
+        + "<div class='comp-fila-pct' style='position:relative;'>"
+        + "<input type='number' inputmode='decimal' step='any' min='0' max='100' class='comp-pct-input' placeholder='%' value='" + (pctVal !== undefined ? pctVal : "") + "' required style='width:100%; padding:7px 20px 7px 7px; border-radius:6px; border:1px solid var(--borde); font-weight:700; box-sizing:border-box;'>"
+        + "<span style='position:absolute; right:7px; top:50%; transform:translateY(-50%); font-size:12px; color:var(--texto-suave); font-weight:bold; pointer-events:none;'>%</span>"
         + "</div>"
-        + "<div style='flex:2; text-align:center; min-width:85px;'>"
+        + "<div class='comp-fila-frac'>"
         + "<span class='comp-frac-badge chip gris' style='font-size:11px; padding:3px 6px; display:inline-block;'>—</span>"
         + "</div>"
-        + "<div>"
-        + "<button type='button' class='btn-del-raza-fila' style='background:transparent; color:var(--color-rojo-txt); font-size:16px; cursor:pointer; padding:4px 6px;' title='Eliminar raza' aria-label='Eliminar raza'>" + icon("trash", 16) + "</button>"
+        + "<div class='comp-fila-del'>"
+        + "<button type='button' class='btn-del-raza-fila' title='Eliminar raza' aria-label='Eliminar raza'>" + icon("trash", 18) + "</button>"
         + "</div>";
 
       var inPct = row.querySelector(".comp-pct-input");
