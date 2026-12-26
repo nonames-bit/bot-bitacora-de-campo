@@ -13904,6 +13904,168 @@
   function precargarPotreros() {
     try { fetch("/api/potreros/listado").catch(function () {}); } catch (e) { /* sin red */ }
   }
+  /* ---------- El asistente responde con voz ----------
+     Usa la voz del propio celular (gratis, no envía nada a ningún servicio):
+     speechSynthesis en el navegador y, en la app Android (su WebView no trae
+     speechSynthesis), el puente BitacoraAndroid.hablar (TextToSpeech).
+     Cada respuesta tiene su botón "Escuchar". Si la pregunta se hizo por
+     micrófono, la respuesta se lee sola. El parlante de arriba del chat deja
+     la lectura siempre prendida o siempre apagada (se guarda en el celular). */
+  var LS_VOZ_CHAT = "ja_chat_voz"; // "1" siempre, "0" nunca, vacío = solo si preguntó por voz
+  var _vozBoton = null;            // botón "Detener" de lo que está sonando
+  var _vozTurno = 0;               // evita que un "terminó" viejo apague el botón nuevo
+
+  function _puenteVoz() {
+    var p = window.BitacoraAndroid;
+    return p && typeof p.hablar === "function" ? p : null;
+  }
+
+  function vozDisponible() {
+    return !!(_puenteVoz() || (window.speechSynthesis && window.SpeechSynthesisUtterance));
+  }
+
+  function vozPreferencia() {
+    try { return localStorage.getItem(LS_VOZ_CHAT) || ""; } catch (e) { return ""; }
+  }
+
+  // Convierte la respuesta del chat en algo que suene bien al oído.
+  function textoParaVoz(raw, hoy) {
+    var s = String(raw || "");
+    var anio = String((hoy || new Date()).getFullYear());
+    s = s.replace(/<pre[\s\S]*?<\/pre>/gi, "\nLa tabla está en la pantalla.\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+    // 2026-12-20 -> "20 de diciembre" (con el año solo si no es el actual)
+    var meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    s = s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m, a, me, d) {
+      var mes = meses[parseInt(me, 10) - 1];
+      return mes ? parseInt(d, 10) + " de " + mes + (a === anio ? "" : " de " + a) : m;
+    });
+    // $2.500.000 -> "2500000 pesos"; 1.234 -> 1234
+    s = s.replace(/(-?)\$\s?(\d{1,3}(?:\.\d{3})+|\d+)/g, function (m, menos, n) {
+      return (menos ? "menos " : "") + n.replace(/\./g, "") + " pesos";
+    }).replace(/\b(\d{1,3}(?:\.\d{3})+)\b/g, function (m) { return m.replace(/\./g, ""); });
+    // V055 -> "V 0 55", JA26-6 -> "JA 26 guion 6": así se entiende el arete.
+    s = s.replace(/\b([A-Z]{1,3})(0*)(\d+)(?:-(\d+))?\b/g, function (m, letras, ceros, num, cria) {
+      return letras + " " + ceros.split("").join(" ") + (ceros ? " " : "") + num + (cria ? " guion " + cria : "");
+    });
+    s = s.replace(/\bkg\b/g, "kilos").replace(/\bha\b/g, "hectáreas").replace(/→/g, " a ").replace(/ +[—·] +/g, ", ")
+      .replace(/[^\n0-9A-Za-zÁÉÍÓÚÜÑáéíóúüñ.,;:¿?¡!()%°"' -]/g, " ")
+      .replace(/ +/g, " ");
+    var partes = s.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      return /[.,;:!?]$/.test(l) ? l : l + ".";
+    });
+    // Una lista larga no se lee completa.
+    var out = "", i = 0;
+    while (i < partes.length && (i === 0 || (out + partes[i]).length <= 500)) { out += (i ? " " : "") + partes[i]; i++; }
+    if (out.length > 900) out = out.slice(0, 900);
+    return i < partes.length ? out + " El resto está en la pantalla." : out;
+  }
+
+  function _vozEspanol() {
+    var voces = window.speechSynthesis.getVoices() || [];
+    var orden = [/^es[-_]CO/i, /^es[-_](419|US|MX)/i, /^es/i];
+    for (var i = 0; i < orden.length; i++) {
+      for (var j = 0; j < voces.length; j++) if (orden[i].test(voces[j].lang)) return voces[j];
+    }
+    return null;
+  }
+
+  function _pintarBotonVoz(btn, sonando) {
+    if (!btn) return;
+    btn.classList.toggle("sonando", sonando);
+    btn.innerHTML = sonando ? icon("square", 13) + "Detener" : icon("volume", 14) + "Escuchar";
+  }
+
+  function vozTermino(turno) {
+    if (turno !== undefined && turno !== _vozTurno) return;
+    _pintarBotonVoz(_vozBoton, false);
+    _vozBoton = null;
+  }
+  // La app Android avisa aquí cuando termina de hablar.
+  window.__vozAndroidFin = function (turno) { vozTermino(parseInt(turno, 10)); };
+  window.__vozAndroidError = function (texto) { vozTermino(); mostrarToast(texto, "ambar"); };
+
+  function callarVoz() {
+    _vozTurno++;
+    var p = _puenteVoz();
+    try { if (p) p.callar(); else if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* sin voz */ }
+    vozTermino();
+  }
+
+  function hablarVoz(texto, btn) {
+    callarVoz();
+    var t = textoParaVoz(texto);
+    if (!t || !vozDisponible()) return;
+    var turno = _vozTurno;
+    _vozBoton = btn || null;
+    _pintarBotonVoz(_vozBoton, true);
+    var p = _puenteVoz();
+    if (p) { p.hablar(t, String(turno)); return; }
+    // Por frases: Chrome corta los textos largos a los ~15 segundos.
+    var frases = t.match(/[^.!?]+[.!?]*/g) || [t];
+    var voz = _vozEspanol();
+    frases.forEach(function (f, i) {
+      var u = new SpeechSynthesisUtterance(f.trim());
+      u.lang = voz ? voz.lang : "es-CO";
+      if (voz) u.voice = voz;
+      if (i === frases.length - 1) u.onend = function () { vozTermino(turno); };
+      u.onerror = function () { vozTermino(turno); };
+      window.speechSynthesis.speak(u);
+    });
+  }
+
+  // iPhone solo deja hablar si la primera vez fue con un toque: se llama al
+  // enviar la pregunta, antes de que llegue la respuesta.
+  var _vozDesbloqueada = false;
+  function desbloquearVoz() {
+    if (_vozDesbloqueada || _puenteVoz() || !vozDisponible()) return;
+    _vozDesbloqueada = true;
+    try {
+      var u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* sin voz */ }
+  }
+
+  // Agrega "Escuchar" a una respuesta y la lee sola si corresponde.
+  function ponerVozRespuesta(burbuja, texto, porMicrofono) {
+    if (!burbuja || !vozDisponible() || !textoParaVoz(texto)) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chat-voz-btn";
+    _pintarBotonVoz(btn, false);
+    btn.addEventListener("click", function () {
+      if (btn === _vozBoton) callarVoz(); else hablarVoz(texto, btn);
+    });
+    var hora = burbuja.querySelector(".chat-msg-hora");
+    burbuja.insertBefore(btn, hora || null);
+    var pref = vozPreferencia();
+    if (pref === "1" || (pref !== "0" && porMicrofono)) hablarVoz(texto, btn);
+  }
+
+  // Parlante de la cabecera del chat: leer siempre / nunca.
+  function setupVozChat() {
+    var btn = document.getElementById("btn-voz-chat");
+    if (!btn || !vozDisponible()) return;
+    btn.style.display = "";
+    function pintar() {
+      var on = vozPreferencia() === "1";
+      btn.innerHTML = icon(on ? "volume" : "volumeX", 14);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.title = on ? "Respuestas con voz: siempre" : "Leer siempre las respuestas en voz alta";
+      btn.setAttribute("aria-label", btn.title);
+    }
+    btn.addEventListener("click", function () {
+      var prender = vozPreferencia() !== "1";
+      try { localStorage.setItem(LS_VOZ_CHAT, prender ? "1" : "0"); } catch (e) { /* sin almacenamiento */ }
+      if (prender) hablarVoz("Listo, le leo las respuestas."); else callarVoz();
+      mostrarToast(prender ? "Las respuestas se leen en voz alta" : "Respuestas sin voz. Use Escuchar cuando quiera oír una", "verde");
+      pintar();
+    });
+    pintar();
+    window.addEventListener("pagehide", callarVoz);
+  }
   /* ---------- Asistente IA (Chat Natural) ---------- */
   function formatearMensajeChat(raw) {
     if (!raw) return "";
@@ -13997,11 +14159,32 @@
     return str;
   }
 
+  // Respuesta del asistente lista para pintar: fechas como se dicen ("20 dic",
+  // con el año solo si no es el actual) y botones con la siguiente pregunta.
+  function htmlRespuestaAsistente(resp, sugerencias) {
+    var anio = String(new Date().getFullYear());
+    var html = formatearMensajeChat(String(resp || "").split(/(<pre[\s\S]*?<\/pre>)/i).map(function (p, i) {
+      return i % 2 ? p : p.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m, a, me, d) {
+        var mes = MESES_CORTOS[parseInt(me, 10) - 1];
+        return mes ? parseInt(d, 10) + " " + mes + (a === anio ? "" : " " + a) : m;
+      });
+    }).join(""));
+    if (sugerencias && sugerencias.length) {
+      html += "<div class='chat-sug-lista'>" + sugerencias.map(function (s) {
+        return "<button type='button' class='chat-sug-btn'>" + esc(s) + "</button>";
+      }).join("") + "</div>";
+    }
+    return html;
+  }
+
   /* ---------- Chat Dock Flotante Expansible Estilo WhatsApp con Micrófono ---------- */
   var _chatMediaRecorder = null;
   var _chatAudioChunks = [];
   var _chatAudioTimerInterval = null;
   var _chatAudioSegundos = 0;
+  // Memoria de la última respuesta (la arma el servidor): permite preguntar
+  // "¿y el mes pasado?" sin repetir todo. Se borra al vaciar el chat.
+  var _chatContexto = null;
 
   function setupChatDock() {
     var dock = document.getElementById("chat-dock") || document.getElementById("modal-chat");
@@ -14026,6 +14209,32 @@
     var dotEquipo = document.getElementById("equipo-dot");
 
     if (!dock) return;
+    setupVozChat();
+
+    // Las sugerencias "¿Y el año pasado?" solo valen para la última respuesta.
+    function quitarSugerenciasViejas() {
+      if (hist) qa(".chat-sug-lista", hist).forEach(function (l) { l.remove(); });
+    }
+
+    // La primera vez que se abre el chat, saluda con lo importante del día.
+    // Sin señal queda el saludo fijo de la página.
+    var _saludado = false;
+    function saludarConLoDelDia() {
+      if (_saludado || !hist || qa(".chat-msg.user", hist).length || navigator.onLine === false) return;
+      _saludado = true;
+      var primera = hist.querySelector(".chat-msg.bot");
+      fetch("/api/preguntar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pregunta: "hola" })
+      }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        // Si ya preguntó algo mientras tanto, no se mete en la conversación.
+        if (!d || !d.ok || !primera || qa(".chat-msg.user", hist).length) return;
+        primera.innerHTML = "<div class='chat-msg-texto'>" + htmlRespuestaAsistente(d.respuesta, d.sugerencias) +
+          "</div><div class='chat-msg-hora'>" + horaCortaActual() + "</div>";
+        ponerVozRespuesta(primera, d.respuesta, false);
+      }).catch(function () { _saludado = false; });
+    }
 
     function expandirChat(enfocar) {
       dock.classList.remove("colapsado");
@@ -14037,12 +14246,14 @@
       } else if (hist) {
         hist.scrollTop = hist.scrollHeight;
       }
+      if (!equipoTabActiva) saludarConLoDelDia();
       if (enfocar && inp) setTimeout(function () { inp.focus(); }, 120);
     }
 
     function colapsarChat() {
       dock.classList.remove("expandido");
       dock.classList.add("colapsado");
+      callarVoz();
       detenerAudioGrabacion(true);
     }
 
@@ -14395,6 +14606,8 @@
               mostrarToast("Sin conexión: " + err.message, "rojo");
             });
         } else {
+          _chatContexto = null;
+          callarVoz();
           if (hist) {
             hist.innerHTML = "<div class='chat-msg bot'><div class='chat-msg-texto'>Conversación reiniciada. Puedes hacerme cualquier consulta sobre el ganado o dictarme notas de voz " + icon("mic", 14) + "</div><div class='chat-msg-hora'>" + horaCortaActual() + "</div></div>";
             mostrarToast("Conversación de Asistente IA reiniciada", "verde");
@@ -14420,6 +14633,12 @@
     // Copiar bloques de código/tablas en el chat
     if (hist) {
       hist.addEventListener("click", function (e) {
+        var sug = e.target && e.target.closest ? e.target.closest(".chat-sug-btn") : null;
+        if (sug) {
+          if (inp) inp.value = sug.textContent;
+          if (form) form.dispatchEvent(new Event("submit", { cancelable: true }));
+          return;
+        }
         var btn = e.target && e.target.closest ? e.target.closest(".btn-pre-copy") : null;
         if (!btn) return;
         var pre = btn.parentElement ? btn.parentElement.querySelector("pre") : null;
@@ -14468,17 +14687,23 @@
         }
 
         if (inp) inp.value = "";
+        callarVoz();
+        if (vozPreferencia() === "1") desbloquearVoz();
 
         fetch("/api/preguntar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pregunta: txt })
+          body: JSON.stringify({ pregunta: txt, contexto: _chatContexto })
         }).then(function (r) { return r.json(); })
           .then(function (d) {
             var resp = d.respuesta || d.error || "Sin respuesta.";
-            var formateada = formatearMensajeChat(resp);
+            // Si no entendió, conserva la memoria de la última respuesta buena.
+            if (d.contexto && d.contexto.texto) _chatContexto = d.contexto;
+            quitarSugerenciasViejas();
+            var formateada = htmlRespuestaAsistente(resp, d.sugerencias);
             var hBot = horaCortaActual();
             if (botPlaceholder) botPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + formateada + "</div><div class='chat-msg-hora'>" + hBot + "</div>";
+            ponerVozRespuesta(botPlaceholder, resp, false);
             if (hist) hist.scrollTop = hist.scrollHeight;
           }).catch(function (err) {
             var hErr = horaCortaActual();
@@ -14518,6 +14743,8 @@
       }
 
       expandirChat(false);
+      callarVoz();
+      if (vozPreferencia() !== "0") desbloquearVoz();
 
       if (form) form.style.display = "none";
       if (barAudio) barAudio.style.display = "flex";
@@ -14606,14 +14833,18 @@
 
           var fd = new FormData();
           fd.append("audio", blob, "nota_campo.webm");
+          if (_chatContexto) fd.append("contexto", JSON.stringify(_chatContexto));
 
           fetch("/api/voz", { method: "POST", body: fd })
             .then(function (r) { return r.json(); })
             .then(function (data) {
               var hBot = horaCortaActual();
               if (data.ok) {
+                if (data.contexto && data.contexto.texto) _chatContexto = data.contexto;
                 userMsgPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + icon("mic", 14) + "<b>\"" + esc(data.transcripcion || "Nota de voz") + "\"</b></div><div class='chat-msg-hora'>" + esc(hAudio) + "</div>";
-                botPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + formatearMensajeChat(data.respuesta || "Registrado correctamente.") + "</div><div class='chat-msg-hora'>" + esc(hBot) + "</div>";
+                quitarSugerenciasViejas();
+                botPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + htmlRespuestaAsistente(data.respuesta || "Registrado correctamente.", data.sugerencias) + "</div><div class='chat-msg-hora'>" + esc(hBot) + "</div>";
+                ponerVozRespuesta(botPlaceholder, data.respuesta || "Registrado correctamente.", true);
                 actualizarBadges();
               } else {
                 userMsgPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + icon("mic", 14) + "<i>Nota de voz</i></div><div class='chat-msg-hora'>" + esc(hAudio) + "</div>";

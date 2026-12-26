@@ -91,11 +91,32 @@
     return str;
   }
 
+  // Respuesta del asistente lista para pintar: fechas como se dicen ("20 dic",
+  // con el año solo si no es el actual) y botones con la siguiente pregunta.
+  function htmlRespuestaAsistente(resp, sugerencias) {
+    var anio = String(new Date().getFullYear());
+    var html = formatearMensajeChat(String(resp || "").split(/(<pre[\s\S]*?<\/pre>)/i).map(function (p, i) {
+      return i % 2 ? p : p.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m, a, me, d) {
+        var mes = MESES_CORTOS[parseInt(me, 10) - 1];
+        return mes ? parseInt(d, 10) + " " + mes + (a === anio ? "" : " " + a) : m;
+      });
+    }).join(""));
+    if (sugerencias && sugerencias.length) {
+      html += "<div class='chat-sug-lista'>" + sugerencias.map(function (s) {
+        return "<button type='button' class='chat-sug-btn'>" + esc(s) + "</button>";
+      }).join("") + "</div>";
+    }
+    return html;
+  }
+
   /* ---------- Chat Dock Flotante Expansible Estilo WhatsApp con Micrófono ---------- */
   var _chatMediaRecorder = null;
   var _chatAudioChunks = [];
   var _chatAudioTimerInterval = null;
   var _chatAudioSegundos = 0;
+  // Memoria de la última respuesta (la arma el servidor): permite preguntar
+  // "¿y el mes pasado?" sin repetir todo. Se borra al vaciar el chat.
+  var _chatContexto = null;
 
   function setupChatDock() {
     var dock = document.getElementById("chat-dock") || document.getElementById("modal-chat");
@@ -120,6 +141,32 @@
     var dotEquipo = document.getElementById("equipo-dot");
 
     if (!dock) return;
+    setupVozChat();
+
+    // Las sugerencias "¿Y el año pasado?" solo valen para la última respuesta.
+    function quitarSugerenciasViejas() {
+      if (hist) qa(".chat-sug-lista", hist).forEach(function (l) { l.remove(); });
+    }
+
+    // La primera vez que se abre el chat, saluda con lo importante del día.
+    // Sin señal queda el saludo fijo de la página.
+    var _saludado = false;
+    function saludarConLoDelDia() {
+      if (_saludado || !hist || qa(".chat-msg.user", hist).length || navigator.onLine === false) return;
+      _saludado = true;
+      var primera = hist.querySelector(".chat-msg.bot");
+      fetch("/api/preguntar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pregunta: "hola" })
+      }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        // Si ya preguntó algo mientras tanto, no se mete en la conversación.
+        if (!d || !d.ok || !primera || qa(".chat-msg.user", hist).length) return;
+        primera.innerHTML = "<div class='chat-msg-texto'>" + htmlRespuestaAsistente(d.respuesta, d.sugerencias) +
+          "</div><div class='chat-msg-hora'>" + horaCortaActual() + "</div>";
+        ponerVozRespuesta(primera, d.respuesta, false);
+      }).catch(function () { _saludado = false; });
+    }
 
     function expandirChat(enfocar) {
       dock.classList.remove("colapsado");
@@ -131,12 +178,14 @@
       } else if (hist) {
         hist.scrollTop = hist.scrollHeight;
       }
+      if (!equipoTabActiva) saludarConLoDelDia();
       if (enfocar && inp) setTimeout(function () { inp.focus(); }, 120);
     }
 
     function colapsarChat() {
       dock.classList.remove("expandido");
       dock.classList.add("colapsado");
+      callarVoz();
       detenerAudioGrabacion(true);
     }
 
@@ -489,6 +538,8 @@
               mostrarToast("Sin conexión: " + err.message, "rojo");
             });
         } else {
+          _chatContexto = null;
+          callarVoz();
           if (hist) {
             hist.innerHTML = "<div class='chat-msg bot'><div class='chat-msg-texto'>Conversación reiniciada. Puedes hacerme cualquier consulta sobre el ganado o dictarme notas de voz " + icon("mic", 14) + "</div><div class='chat-msg-hora'>" + horaCortaActual() + "</div></div>";
             mostrarToast("Conversación de Asistente IA reiniciada", "verde");
@@ -514,6 +565,12 @@
     // Copiar bloques de código/tablas en el chat
     if (hist) {
       hist.addEventListener("click", function (e) {
+        var sug = e.target && e.target.closest ? e.target.closest(".chat-sug-btn") : null;
+        if (sug) {
+          if (inp) inp.value = sug.textContent;
+          if (form) form.dispatchEvent(new Event("submit", { cancelable: true }));
+          return;
+        }
         var btn = e.target && e.target.closest ? e.target.closest(".btn-pre-copy") : null;
         if (!btn) return;
         var pre = btn.parentElement ? btn.parentElement.querySelector("pre") : null;
@@ -562,17 +619,23 @@
         }
 
         if (inp) inp.value = "";
+        callarVoz();
+        if (vozPreferencia() === "1") desbloquearVoz();
 
         fetch("/api/preguntar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pregunta: txt })
+          body: JSON.stringify({ pregunta: txt, contexto: _chatContexto })
         }).then(function (r) { return r.json(); })
           .then(function (d) {
             var resp = d.respuesta || d.error || "Sin respuesta.";
-            var formateada = formatearMensajeChat(resp);
+            // Si no entendió, conserva la memoria de la última respuesta buena.
+            if (d.contexto && d.contexto.texto) _chatContexto = d.contexto;
+            quitarSugerenciasViejas();
+            var formateada = htmlRespuestaAsistente(resp, d.sugerencias);
             var hBot = horaCortaActual();
             if (botPlaceholder) botPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + formateada + "</div><div class='chat-msg-hora'>" + hBot + "</div>";
+            ponerVozRespuesta(botPlaceholder, resp, false);
             if (hist) hist.scrollTop = hist.scrollHeight;
           }).catch(function (err) {
             var hErr = horaCortaActual();
@@ -612,6 +675,8 @@
       }
 
       expandirChat(false);
+      callarVoz();
+      if (vozPreferencia() !== "0") desbloquearVoz();
 
       if (form) form.style.display = "none";
       if (barAudio) barAudio.style.display = "flex";
@@ -700,14 +765,18 @@
 
           var fd = new FormData();
           fd.append("audio", blob, "nota_campo.webm");
+          if (_chatContexto) fd.append("contexto", JSON.stringify(_chatContexto));
 
           fetch("/api/voz", { method: "POST", body: fd })
             .then(function (r) { return r.json(); })
             .then(function (data) {
               var hBot = horaCortaActual();
               if (data.ok) {
+                if (data.contexto && data.contexto.texto) _chatContexto = data.contexto;
                 userMsgPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + icon("mic", 14) + "<b>\"" + esc(data.transcripcion || "Nota de voz") + "\"</b></div><div class='chat-msg-hora'>" + esc(hAudio) + "</div>";
-                botPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + formatearMensajeChat(data.respuesta || "Registrado correctamente.") + "</div><div class='chat-msg-hora'>" + esc(hBot) + "</div>";
+                quitarSugerenciasViejas();
+                botPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + htmlRespuestaAsistente(data.respuesta || "Registrado correctamente.", data.sugerencias) + "</div><div class='chat-msg-hora'>" + esc(hBot) + "</div>";
+                ponerVozRespuesta(botPlaceholder, data.respuesta || "Registrado correctamente.", true);
                 actualizarBadges();
               } else {
                 userMsgPlaceholder.innerHTML = "<div class='chat-msg-texto'>" + icon("mic", 14) + "<i>Nota de voz</i></div><div class='chat-msg-hora'>" + esc(hAudio) + "</div>";

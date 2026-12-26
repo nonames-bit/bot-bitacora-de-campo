@@ -252,7 +252,7 @@ class InventarioQueryMixin:
             return f"No hay animales {etiqueta_tipo} registrados {etiqueta_periodo} (según movimientos dictados al bot)."
         lineas = [f"💰 <b>Animales {etiqueta_tipo} {etiqueta_periodo} ({len(filas)}):</b>"]
         for f in filas[:15]:
-            precio_str = f" · ${_fmt_es_co(f['precio'])}" if f["precio"] else ""
+            precio_str = f" · ${_fmt_es_co(f['precio'])}" if f["precio"] and self.ver_precios else ""
             lineas.append(f"• {f['fecha']} — {f['tag']}{precio_str}")
         if len(filas) > 15:
             lineas.append(f"<i>... y {len(filas) - 15} más.</i>")

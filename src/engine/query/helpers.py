@@ -701,7 +701,10 @@ RE_MES_NOMBRE = r"\b(" + "|".join(MESES) + r")\b(?:\s+(?:de(?:l)?\s+)?(20\d\d))?
 # Cualquier frase de periodo que entiende _rango_periodo.
 RE_TIENE_PERIODO = (
     r"\beste\s+mes\b|\besta\s+semana\b|\bultimos?\s+\d+\s+dias\b|\beste\s+a[nñ]o\b"
-    r"|\bmes\s+pasado\b|\ba[nñ]o\s+pasado\b|" + RE_MES_NOMBRE
+    r"|\bmes\s+pasado\b|\ba[nñ]o\s+pasado\b|" + RE_MES_NOMBRE +
+    r"|\bhoy\b|\bayer\b|\bantier\b|\banteayer\b|\bsemana\s+pasada\b|\bdel\s+mes\b"
+    r"|\bultim[oa]s?\s+(?:\d+\s+)?(?:semanas?|mes(?:es)?|a[nñ]os?)\b"
+    r"|\b(?:en|del?|durante)\s+(?:el\s+)?(?:a[nñ]o\s+)?20\d\d\b"
 )
 
 

@@ -11,6 +11,8 @@ from ...db.database import SQL_POTRERO_REAL, Database
 from ...parsers import nlp_engine as nlu
 from ...utils import iso, normalizar
 from .helpers import MESES, NOMBRE_MES, RE_MES_NOMBRE, RE_TIENE_PERIODO, _potrero_variantes, extraer_nombre_potrero
+from .analisis import AnalisisQueryMixin
+from .eventos import SUGERENCIAS, EventosQueryMixin, validar_consulta
 from .hato import HatoQueryMixin
 from .historial import HistorialQueryMixin
 from .inventario import InventarioQueryMixin
@@ -36,6 +38,8 @@ def _registrar_consulta_sin_entender(texto: str) -> None:
 
 
 class QueryEngine(
+    AnalisisQueryMixin,
+    EventosQueryMixin,
     HatoQueryMixin,
     HistorialQueryMixin,
     InventarioQueryMixin,
@@ -47,9 +51,17 @@ class QueryEngine(
 
     extraer_nombre_potrero = staticmethod(extraer_nombre_potrero)
 
-    def __init__(self, db: Database, hoy: date | None = None):
+    def __init__(self, db: Database, hoy: date | None = None, ver_precios: bool = True,
+                 nombre: str | None = None):
         self.db = db
         self.hoy = hoy or date.today()
+        # El TRABAJADOR no ve finanzas en la app; el chat tampoco le da precios.
+        self.ver_precios = ver_precios
+        # Memoria de la última respuesta: el chat la devuelve en la siguiente
+        # pregunta para entender "¿y el mes pasado?" (ver _con_memoria).
+        self.contexto: dict = {}
+        self.entendida = True
+        self.nombre = (nombre or "").strip().split(" ")[0][:20]  # para saludar
 
     def _rango_periodo(self, t: str) -> tuple[str, str, str] | None:
         """Detecta una frase de periodo en el texto normalizado y devuelve
@@ -71,6 +83,26 @@ class QueryEngine(
             return iso(self.hoy - timedelta(days=7)), iso(self.hoy), "esta semana"
         if re.search(r"\beste\s+mes\b", t):
             return self._rango_mes(self.hoy.year, self.hoy.month, "este mes")
+        if re.search(r"\bhoy\b", t):
+            return iso(self.hoy), iso(self.hoy), "hoy"
+        if re.search(r"\bayer\b", t):
+            ayer = iso(self.hoy - timedelta(days=1))
+            return ayer, ayer, f"ayer ({ayer})"
+        if re.search(r"\bantier\b|\banteayer\b", t):
+            antier = iso(self.hoy - timedelta(days=2))
+            return antier, antier, f"anteayer ({antier})"
+        if re.search(r"\bsemana\s+pasada\b", t):
+            lunes = self.hoy - timedelta(days=self.hoy.weekday() + 7)
+            fin = lunes + timedelta(days=6)
+            return iso(lunes), iso(fin), f"la semana pasada ({iso(lunes)} al {iso(fin)})"
+        m = re.search(r"\bultim[oa]s?\s+(?:(\d+)\s+)?(semana|mes|a[nñ]o)", t)
+        if m:
+            n = max(1, min(int(m.group(1) or 1), 600))
+            dias = {"s": 7, "m": 30, "a": 365}[m.group(2)[0]] * n
+            nombre = {"s": ("la última semana", "las últimas {} semanas"), "m": ("el último mes", "los últimos {} meses"),
+                      "a": ("el último año", "los últimos {} años")}[m.group(2)[0]]
+            etiqueta = "en " + (nombre[0] if n == 1 else nombre[1].format(n))
+            return iso(max(self.hoy - timedelta(days=min(dias, 36500)), date(1900, 1, 1))), iso(self.hoy), etiqueta
         m = re.search(r"ultimos?\s+(\d+)\s+dias", t)
         if m:
             n = int(m.group(1))
@@ -81,6 +113,12 @@ class QueryEngine(
             anio = int(m.group(2)) if m.group(2) else (
                 self.hoy.year if mes <= self.hoy.month else self.hoy.year - 1)
             return self._rango_mes(anio, mes, f"en {NOMBRE_MES[mes]} {anio}")
+        m = re.search(r"\b(?:en|del?|durante)\s+(?:el\s+)?(?:a[nñ]o\s+)?(20\d\d)\b", t)
+        if m:
+            anio = int(m.group(1))
+            return iso(date(anio, 1, 1)), iso(date(anio, 12, 31)), f"en {anio}"
+        if re.search(r"\bdel\s+mes\b", t):
+            return self._rango_mes(self.hoy.year, self.hoy.month, "este mes")
         return None
 
     def _rango_mes(self, anio: int, mes: int, etiqueta: str) -> tuple[str, str, str]:
@@ -94,7 +132,57 @@ class QueryEngine(
             etiqueta = f"el mes pasado ({NOMBRE_MES[mes]} {anio})"
         return iso(desde), iso(hasta), etiqueta
 
-    def responder(self, texto: str) -> str:
+    def responder(self, texto: str, anterior: dict | None = None) -> str:
+        """Responde la pregunta. ``anterior`` es el ``contexto`` que dejó la
+        respuesta previa del mismo chat (opcional). Después de llamar,
+        ``self.contexto`` trae la memoria para la siguiente y
+        ``self.entendida`` dice si se supo contestar."""
+        self.contexto, self.entendida = {}, True
+        t = normalizar(texto)
+        tag = nlu.extraer_tag(texto)
+        texto, consulta = self._con_memoria(texto, t, tag, anterior)
+        respuesta = self._responder_evento(consulta) if consulta else self._responder_reglas(texto)
+        # Una palabra suelta tomada como arete ("No hay registros para la
+        # vendidos") no es una respuesta: se trata como no entendida.
+        t2, suelta = normalizar(texto), nlu.extraer_tag(texto)
+        if respuesta and suelta and not any(c.isdigit() for c in suelta) and self.db.resolve_animal(suelta) is None \
+                and re.match(r"No (?:hay|se encontr)", respuesta) and re.search(rf"\b{re.escape(suelta)}\b", respuesta):
+            respuesta = None
+        if respuesta is None:
+            respuesta = self._responder_con_ia(texto)
+        if respuesta is None:
+            _registrar_consulta_sin_entender(texto)
+            self.entendida, self.contexto = False, {}
+            return self._ayuda(texto)
+        animal = self._animal_mencionado(t2, suelta)
+        if animal:
+            self.contexto.setdefault("tag", animal)
+            # Tal como se escribió (arete o nombre), para cambiarlo en "¿y la V060?".
+            if suelta and any(c.isdigit() for c in suelta):
+                self.contexto["mencion"] = suelta
+            else:
+                fila = self.db.get_animal(animal)
+                self.contexto["mencion"] = normalizar(fila["nombre"]) if fila and fila["nombre"] else animal
+        self.contexto["texto"] = texto[:200]
+        return respuesta
+
+    def _responder_con_ia(self, texto: str) -> str | None:
+        """La IA traduce la pregunta a una consulta o a una pregunta conocida;
+        la respuesta sale de la base por el mismo camino de siempre."""
+        from ...llm.consultas import interpretar_pregunta
+        d = interpretar_pregunta(texto, self.hoy)
+        if not isinstance(d, dict) or d.get("nada"):
+            return None
+        consulta = validar_consulta(d, self.hoy)
+        if consulta:
+            return self._responder_evento(consulta)
+        pregunta = d.get("pregunta")
+        if isinstance(pregunta, str) and pregunta.strip() and "{" not in pregunta:
+            return self._responder_reglas(pregunta.strip()[:120])
+        return None
+
+    def _responder_reglas(self, texto: str) -> str | None:
+        """Respuesta por reglas, o None si ninguna entiende la pregunta."""
         t = normalizar(texto)
         tag = nlu.extraer_tag(texto)
         # extraer_tag a veces toma una palabra suelta sin dígitos como si fuera
@@ -117,6 +205,15 @@ class QueryEngine(
             return self._ayuda_rectificar_chapeta()
         if re.search(r"\b(?:ayuda|como\s+funciona|que\s+puedes\s+hacer|que\s+puedo\s+preguntar|manual|guia|tutorial)\b", t) and not tag_con_digito:
             return self._ayuda_general_sistema()
+
+        # 0b. Lo que pasó en la finca (último, cuántos, plata, a quién) y
+        # comparaciones del hato. Ver eventos.py y analisis.py.
+        r_general = self._responder_analisis(t, tag) or self._responder_general(t, tag)
+        if r_general:
+            return r_general
+        consulta = self._interpretar_evento(t, tag)
+        if consulta:
+            return self._responder_evento(consulta)
 
         # 1. Ubicación y potrero del animal (ej. "¿en qué potrero está patricia?", "¿dónde está la vaca 47?")
         if (
@@ -224,7 +321,7 @@ class QueryEngine(
         # 1c. Consultas de lista de reproducción (varios animales a la vez, no un tag puntual)
         if re.search(r"\bdias?\s+abiert[oa]s?\b", t) and tag_con_digito and not re.search(r"\bmas\s+de\b", t):
             return self._dias_abiertos_animal(tag)
-        if re.search(r"\bdias?\s+abiert[oa]s?\b", t):
+        if re.search(r"\bdias?\s+abiert[oa]s?\b|\babiertas?\b.*\bmas\s+de\s+\d+\s+dias\b", t):
             m = re.search(r"(\d+)\s*dias?\s+abiert[oa]s?", t) or re.search(r"mas\s+de\s+(\d+)", t)
             umbral = int(m.group(1)) if m else 90
             return self._dias_abiertos_mayor(umbral)
@@ -367,7 +464,7 @@ class QueryEngine(
         ):
             return self._balance_forrajero_estacional()
 
-        if re.search(r"\b(?:lluvia|lluvias|pluvi[oó]metr|cuant[oa]\s+llovi[oó]|precipitaci[oó]n|clima\s+ideam|reporte\s+de\s+lluvias?|acumulado\s+de\s+lluvia)\b", t) and not tag_con_digito:
+        if re.search(r"\b(?:lluvia|lluvias|pluvi[oó]metr|llov(?:io|ido|iendo)|precipitaci[oó]n|clima\s+ideam|reporte\s+de\s+lluvias?|acumulado\s+de\s+lluvia)\b", t) and not tag_con_digito:
             return self._consulta_lluvias()
 
         # Ocupación por lote (ej. "días de pastoreo del lote 1")
@@ -474,8 +571,7 @@ class QueryEngine(
             return self._ultimo_parto(tag)
         if tag and len(t.split()) <= 3 and not re.search(r"\b(?:pari|murio|insemin|celo|peso|retiro|potrero|foto)\b", t):
             return self._historial(tag)
-        _registrar_consulta_sin_entender(texto)
-        return self._ayuda(texto)
+        return None
 
     # Palabras que no identifican un potrero al buscarlo por parecido: si no,
     # "cuántas vacas hay en ordeño" caía en un potrero viejo "VACAS TODA LECHE".
@@ -591,6 +687,11 @@ class QueryEngine(
         if t:
             return f"❓ No entendí \"{t}\".\n\n¿Querías alguna de estas?"
         return "❓ No entendí la consulta.\n\n¿Querías alguna de estas?"
+
+    def preguntas_sugeridas(self) -> list[str]:
+        """Botones bajo la respuesta: ejemplos si no se entendió, o por dónde
+        seguir según lo que se acaba de contestar."""
+        return self._siguientes_preguntas() if self.entendida else list(SUGERENCIAS)
 
     def sugerencias_fallback(self, texto: str = "") -> list[tuple[str, str]]:
         """Devuelve una lista de tuplas (texto_boton, callback_data) con opciones recomendadas."""

@@ -4,6 +4,7 @@ Rutas registradas sobre la app de ``crear_app`` (ver src/pwa/app.py).
 """
 from __future__ import annotations
 
+import json
 import os
 from datetime import date
 import logging
@@ -210,6 +211,7 @@ def registrar(app, ctx, h):
             db_t.close()
 
     @app.post("/api/preguntar")
+    @_limite_api("preguntar")
     def api_preguntar():
         datos = request.get_json(silent=True) or request.form
         pregunta = (datos.get("pregunta") or "").strip()
@@ -222,9 +224,15 @@ def registrar(app, ctx, h):
                 from ...engine.query_engine import QueryEngine
             except ImportError:
                 from src.engine.query_engine import QueryEngine  # type: ignore
-            qe = QueryEngine(db_q)
-            respuesta = qe.responder(pregunta)
-            return jsonify({"ok": True, "pregunta": pregunta, "respuesta": respuesta})
+            qe = QueryEngine(db_q, ver_precios=_rol_actual() in ("OWNER", "ADMIN"),
+                             nombre=session.get("nombre"))
+            # "contexto" es la memoria de la respuesta anterior: el navegador la
+            # devuelve tal cual y el motor la valida antes de usarla.
+            respuesta = qe.responder(pregunta, anterior=datos.get("contexto") if request.is_json else None)
+            return jsonify({
+                "ok": True, "pregunta": pregunta, "respuesta": respuesta, "contexto": qe.contexto,
+                "sugerencias": qe.preguntas_sugeridas(),
+            })
         except Exception as e:
             logger.exception("Error al responder pregunta en PWA: %s", e)
             return _error_interno(500)
@@ -267,14 +275,21 @@ def registrar(app, ctx, h):
                 except ImportError:
                     from src.bot.bot_interface import Bot  # type: ignore
                 bot_inst = Bot(db_v)
+                try:
+                    contexto = json.loads(request.form.get("contexto") or "null")
+                except ValueError:
+                    contexto = None
                 respuesta = bot_inst.procesar_texto(
                     texto_transcripto, user_id=session.get("user_id"), rol=_rol_actual(),
                     nombre=session.get("nombre"), canal="App", users_file=ctx.users_file,
+                    contexto=contexto,
                 )
                 return jsonify({
                     "ok": True,
                     "transcripcion": texto_transcripto,
                     "respuesta": respuesta,
+                    "contexto": bot_inst.queries.contexto,
+                    "sugerencias": bot_inst.queries.preguntas_sugeridas() if bot_inst.queries.contexto else [],
                 })
             finally:
                 db_v.close()

@@ -1788,6 +1788,39 @@ textarea.ronda-campo { resize: vertical; min-height: 64px; }
   color: var(--texto);
 }
 .chip-sug:hover { background: var(--verde-marca-pastel); }
+/* "Escuchar" / "Detener" en cada respuesta del asistente */
+.chat-voz-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--verde-marca);
+  background: transparent;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 18px;
+  cursor: pointer;
+}
+.chat-voz-btn.sonando { background: var(--verde-marca); border-color: var(--verde-marca); color: #fff; }
+/* Preguntas de ejemplo cuando el asistente no entendió */
+.chat-sug-lista { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-sug-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  color: var(--texto);
+  background: var(--superficie);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 10px;
+  cursor: pointer;
+}
 .chat-footer {
   display: flex;
   gap: 8px;
@@ -3216,14 +3249,17 @@ textarea.ronda-campo { resize: vertical; min-height: 64px; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  /* padding 0: con el relleno general de los botones el icono quedaba de 2 px. */
+  padding: 0;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: none;
   cursor: pointer;
   flex-shrink: 0;
   transition: transform 0.1s ease, background 0.15s ease;
 }
+.chat-btn-ico .svg-icon { flex-shrink: 0; width: 20px; height: 20px; }
 .chat-btn-ico:active {
   transform: scale(0.92);
 }
