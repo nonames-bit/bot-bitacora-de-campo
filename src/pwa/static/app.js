@@ -18324,9 +18324,22 @@
   }
 
   var _cacheToros = null;
+  var _cacheTorosBaja = [];
+  var _MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  function etiquetaBajaToro(t) {
+    var est = (t.estado || "").toUpperCase();
+    var palabra = est === "VENDIDO" ? "vendido" : (est === "MUERTO" ? "muerto" : "ya no está");
+    var f = (t.fecha_baja || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(f)) {
+      var mes = _MESES_CORTOS[parseInt(f.slice(5, 7), 10) - 1] || "";
+      palabra += " " + mes + " " + f.slice(0, 4);
+    }
+    return palabra;
+  }
   function cargarListaToros(selEl) {
     function poblar(toros) {
       if (!toros) toros = [];
+      var torosBaja = _cacheTorosBaja || [];
       var itemsDl = toros.map(function (t) {
         var rCorta = simplificarRazaToro(t.raza);
         var nomLimpio = (t.nombre || "").replace(/\s+/g, " ").trim();
@@ -18345,6 +18358,23 @@
           var label = (t.tag || "") + (nomLimpio ? " · " + nomLimpio : "") + (rCorta ? " (" + rCorta + ")" : "");
           optHtml += "<option value='" + esc(t.tag) + "'>" + esc(label) + "</option>";
         });
+        // Toros vendidos o muertos hace menos de un año: ya no están en el
+        // inventario, pero pueden nacer crías suyas. Van aparte, con la
+        // fecha de salida, para no confundirlos con los activos.
+        var tagsActivos = {};
+        toros.forEach(function (t) { tagsActivos[String(t.tag || "").toUpperCase()] = 1; });
+        var bajas = torosBaja.filter(function (t) { return t && t.tag && !tagsActivos[String(t.tag).toUpperCase()]; });
+        if (bajas.length) {
+          optHtml += "<optgroup label='Ya no están en la finca (pueden tener crías)'>";
+          bajas.forEach(function (t) {
+            var rCorta = simplificarRazaToro(t.raza);
+            var nomLimpio = (t.nombre || "").replace(/\s+/g, " ").trim();
+            var label = (t.tag || "") + (nomLimpio ? " · " + nomLimpio : "") + (rCorta ? " (" + rCorta + ")" : "")
+              + " · " + etiquetaBajaToro(t);
+            optHtml += "<option value='" + esc(t.tag) + "'>" + esc(label) + "</option>";
+          });
+          optHtml += "</optgroup>";
+        }
         optHtml += "<option value='OTRO'>-- Otro toro / Pajilla / Externo --</option>";
         sel.innerHTML = optHtml;
         if (valActual) sel.value = valActual;
@@ -18360,6 +18390,7 @@
       .then(function (d) {
         if (d && d.toros) {
           _cacheToros = d.toros;
+          _cacheTorosBaja = d.toros_baja || [];
           poblar(_cacheToros);
         }
       }).catch(function () { /* best-effort */ });

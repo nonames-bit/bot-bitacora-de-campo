@@ -168,3 +168,25 @@ def test_api_parto_sugerir_padre(tmp_path):
     assert data["ok"] is True
     assert data["sugerencia"]["toro_tag"] == "T01"
     assert data["sugerencia"]["metodo"] == "MONTA_NATURAL_POTRERO"
+
+
+def test_sugerir_padre_toro_vendido_despues_de_la_concepcion(db):
+    """Un toro vendido DESPUÉS de la concepción estaba con la vaca cuando
+    quedó preñada: puede ser el padre aunque ya no esté ACTIVO. Uno vendido
+    ANTES de la concepción no."""
+    p = db.query_one("SELECT id FROM potreros WHERE nombre = 'LOTE REPRODUCCION'")["id"]
+    vaca_id = db.resolve_animal("VACA09", crear=True, sexo="Hembra")
+    t3 = db.resolve_animal("T03", crear=True, sexo="Macho", nombre="CANELO")
+    t4 = db.resolve_animal("T04", crear=True, sexo="Macho", nombre="ROCO")
+    for aid in (vaca_id, t3, t4):
+        db.execute("UPDATE animales SET potrero_id = ? WHERE id_animal = ?", (p, aid))
+    f_parto = date.today()
+    # T04 se vendió antes de la concepción (~283 días antes del parto).
+    db.registrar_venta("T04", fecha=(f_parto - timedelta(days=320)).isoformat(), precio=1)
+    res = db.sugerir_padre_parto("VACA09", f_parto.isoformat())
+    assert res["sugerencia"] is None or res["sugerencia"]["toro_tag"] != "T04"
+    # T03 se vendió hace 2 meses: ya estaba preñando a la vaca.
+    db.registrar_venta("T03", fecha=(f_parto - timedelta(days=60)).isoformat(), precio=1)
+    res = db.sugerir_padre_parto("VACA09", f_parto.isoformat())
+    assert res["sugerencia"]["toro_tag"] == "T03"
+    assert db.get_animal("T03")["estado"] == "VENDIDO"

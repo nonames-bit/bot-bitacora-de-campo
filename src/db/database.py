@@ -1453,15 +1453,29 @@ class Database:
         pot_vaca = self.query_one("SELECT id, nombre FROM potreros WHERE id = ?", (pot_vaca_id,))
         pot_nombre = pot_vaca["nombre"] if pot_vaca else f"Potrero #{pot_vaca_id}"
 
+        # Toros activos, y también los vendidos o muertos DESPUÉS de la
+        # concepción: estaban en la finca cuando la vaca quedó preñada, así
+        # que pueden ser el padre aunque ya no estén en el inventario.
         toros = self.query("""
-            SELECT id_animal, tag, nombre, raza, potrero_id FROM animales
-            WHERE estado = 'ACTIVO' AND (
+            SELECT id_animal, tag, nombre, raza, potrero_id FROM animales a
+            WHERE (estado = 'ACTIVO' AND (
                 tag GLOB 'T[0-9]*'
                 OR UPPER(COALESCE(notas, '')) LIKE '%REPRODUCTOR%'
                 OR UPPER(COALESCE(notas, '')) LIKE '%TORO%'
+            )) OR (
+                estado IS NOT NULL AND estado <> 'ACTIVO'
+                AND (tag GLOB 'T[0-9]*' OR UPPER(COALESCE(notas, '')) LIKE '%[REPRODUCTOR]%')
+                AND MAX(
+                    COALESCE((SELECT MAX(m.fecha) FROM movimientos m
+                              WHERE m.animal_id = a.id_animal
+                                AND UPPER(m.tipo_movimiento) = 'VENTA'), ''),
+                    COALESCE((SELECT MAX(x.fecha) FROM muertes x
+                              WHERE x.animal_id = a.id_animal), '')
+                ) >= ?
             )
-            ORDER BY CASE WHEN tag GLOB 'T[0-9]*' THEN 0 ELSE 1 END, tag ASC
-        """)
+            ORDER BY CASE WHEN estado = 'ACTIVO' THEN 0 ELSE 1 END,
+                     CASE WHEN tag GLOB 'T[0-9]*' THEN 0 ELSE 1 END, tag ASC
+        """, (iso_concepcion,))
 
         coincidencias = []
         for t in toros:
