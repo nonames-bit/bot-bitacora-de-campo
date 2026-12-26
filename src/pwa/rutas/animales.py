@@ -8,7 +8,7 @@ import logging
 from flask import jsonify, request, session
 from ...engine import lactancia as _lactancia
 from ...engine.calidad_datos import avisos_al_guardar as _avisos_al_guardar
-from ...engine.genetic_engine import CATALOGO_RAZAS_PREDEFINIDAS as _CATALOGO_RAZAS_PREDEFINIDAS
+from ...engine.genetic_engine import catalogo_razas_sin_repetir as _catalogo_razas_sin_repetir
 from ...engine.genetic_engine import generar_resumen_zootecnico as _generar_resumen_zootecnico
 from ...engine.genetic_engine import normalizar_nombre_raza as _normalizar_nombre_raza
 from ...engine.resumen_animal import resumen_animal as _resumen_animal
@@ -556,11 +556,9 @@ def registrar(app, ctx, h):
                     norm = _normalizar_nombre_raza(val)
                     if norm:
                         razas_db.append(norm)
-            todas = list(dict.fromkeys(_CATALOGO_RAZAS_PREDEFINIDAS + razas_db))
-            todas.sort()
-            return jsonify({"ok": True, "razas": todas})
+            return jsonify({"ok": True, "razas": _catalogo_razas_sin_repetir(razas_db)})
         except Exception:
-            return jsonify({"ok": True, "razas": sorted(list(dict.fromkeys(_CATALOGO_RAZAS_PREDEFINIDAS)))})
+            return jsonify({"ok": True, "razas": _catalogo_razas_sin_repetir([])})
         finally:
             try:
                 db_a.close()

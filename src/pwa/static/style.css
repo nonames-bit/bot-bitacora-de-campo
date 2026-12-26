@@ -5487,3 +5487,31 @@ button.cap-potrero-hint {
   font-size: 12.5px; font-weight: 600; text-align: left; white-space: normal;
 }
 button.cap-potrero-hint:hover { background: var(--verde-marca-pastel); filter: brightness(0.97); }
+
+/* Composición genética (Ficha): fila de raza que cabe en la ventana.
+   Escritorio: raza · % · fracción · caneca en una línea.
+   Celular: raza arriba, % y fracción abajo, caneca a la derecha (siempre visible). */
+.comp-fila {
+  display: grid; gap: 8px; align-items: center;
+  grid-template-columns: minmax(0, 3fr) minmax(70px, 2fr) auto 40px;
+  grid-template-areas: "raza pct frac del";
+  background: var(--superficie); padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--borde-fuerte); min-width: 0; box-sizing: border-box;
+}
+.comp-fila-raza { grid-area: raza; min-width: 0; }
+.comp-fila-pct { grid-area: pct; min-width: 0; }
+.comp-fila-frac { grid-area: frac; min-width: 0; text-align: center; }
+.comp-fila-del { grid-area: del; display: flex; justify-content: center; }
+button.btn-del-raza-fila {
+  background: transparent; color: var(--color-rojo-txt); border: none; box-shadow: none;
+  width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+button.btn-del-raza-fila:hover, button.btn-del-raza-fila:active { background: rgba(220, 38, 38, 0.1); }
+@media (max-width: 520px) {
+  .comp-fila {
+    grid-template-columns: minmax(0, 1fr) auto 40px;
+    grid-template-areas: "raza raza del" "pct frac del";
+  }
+  .comp-fila-frac { text-align: left; }
+}
