@@ -160,3 +160,38 @@ def test_termo_nitrogeno_lectura(client_owner):
 def test_termo_recarga_trabajador_403(client_trabajador):
     r = client_trabajador.post("/api/termo-nitrogeno/recarga", json={"dias_intervalo": 21})
     assert r.status_code == 403
+
+
+def test_toros_vendidos_o_muertos_salen_aparte(tmp_path):
+    """Un toro vendido o muerto hace menos de un año ya no es ACTIVO, pero
+    pueden nacer crías suyas: /api/toros lo devuelve en toros_baja (para
+    elegirlo como padre en el parto) y no en toros, sin reactivarlo."""
+    ruta = str(tmp_path / "toros.db")
+    d = Database(ruta)
+    d.create_tables()
+    d.registrar_potrero(nombre="Guayabal", codigo="G1")
+    hoy = date.today()
+    for tag, nombre in (("T01", "BRUNO"), ("T03", "CANELO"), ("T04", "ROCO"), ("T09", "VIEJO")):
+        d.registrar_animal(tag, nombre=nombre, sexo="Macho", raza="Gyr", estado="ACTIVO",
+                           potrero="Guayabal", fecha_nacimiento="2018-01-10")
+    d.registrar_venta("T03", fecha=(hoy - timedelta(days=30)).isoformat(), precio=1000)
+    d.registrar_muerte("T04", fecha=(hoy - timedelta(days=200)).isoformat())
+    d.registrar_venta("T09", fecha=(hoy - timedelta(days=500)).isoformat(), precio=1000)
+    d.close()
+
+    app = crear_app(ruta, password="clave-de-prueba")
+    app.config.update({"TESTING": True})
+    c = app.test_client()
+    c.post("/login", data={"password": "clave-de-prueba"})
+    data = c.get("/api/toros").get_json()
+
+    assert [t["tag"] for t in data["toros"]] == ["T01"]
+    bajas = {t["tag"]: t for t in data["toros_baja"]}
+    assert set(bajas) == {"T03", "T04"}  # T09 salió hace más de un año
+    assert bajas["T03"]["estado"] == "VENDIDO" and bajas["T03"]["nombre"] == "CANELO"
+    assert bajas["T04"]["estado"] == "MUERTO"
+    assert [t["tag"] for t in data["toros_baja"]] == ["T03", "T04"]  # más reciente primero
+
+    d = Database(ruta)
+    assert d.get_animal("T03")["estado"] == "VENDIDO"
+    d.close()

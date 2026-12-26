@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
 import logging
 from flask import jsonify, request, session
 from ...utils import to_date
@@ -360,6 +360,56 @@ def registrar(app, ctx, h):
         out = datos_buscar(db_path, q=q)
         return jsonify(out)
 
+    def _raza_corta_toro(raza_raw):
+        r = (raza_raw or "").strip()
+        if "+" in r:
+            r = r.split("+")[0].strip()
+        r = re.sub(r'^\s*(\d+/\d+|\d+(\.\d+)?%)\s*', '', r).strip()
+        r = re.sub(r'\s+Puro$', '', r).strip()
+        return r or (raza_raw or "").strip()
+
+    def _toros_dados_de_baja(db_t):
+        """Toros de la finca vendidos o muertos en los últimos 12 meses.
+
+        Ya no cuentan en el inventario (no son ACTIVO), pero todavía pueden
+        nacer crías suyas (gestación ~283 días), así que el parto debe
+        poder elegirlos como padre. Consulta histórica: no los reactiva.
+        Un toro T+número sin fecha de baja registrada también se incluye.
+        """
+        filas = db_t.query("""
+            SELECT a.tag, a.nombre, a.raza, UPPER(COALESCE(a.estado, '')) AS estado,
+                   MAX(COALESCE(
+                       (SELECT MAX(m.fecha) FROM movimientos m
+                         WHERE m.animal_id = a.id_animal AND UPPER(m.tipo_movimiento) = 'VENTA'),
+                       ''),
+                       COALESCE(
+                       (SELECT MAX(x.fecha) FROM muertes x WHERE x.animal_id = a.id_animal),
+                       '')) AS fecha_baja
+            FROM animales a
+            WHERE a.estado IS NOT NULL AND UPPER(a.estado) <> 'ACTIVO'
+              AND (a.tag GLOB 'T[0-9]*' OR UPPER(COALESCE(a.notas, '')) LIKE '%[REPRODUCTOR]%')
+              AND UPPER(COALESCE(a.sexo, 'M')) NOT LIKE 'H%'
+              AND UPPER(COALESCE(a.sexo, 'M')) NOT LIKE 'F%'
+        """)
+        limite = (date.today() - timedelta(days=365)).isoformat()
+        out = []
+        for r in filas:
+            fb = (r["fecha_baja"] or "")[:10]
+            if fb and fb < limite:
+                continue
+            if not fb and not str(r["tag"] or "").upper().startswith("T"):
+                continue
+            est = r["estado"] or ""
+            out.append({
+                "tag": r["tag"],
+                "nombre": " ".join((r["nombre"] or "").split()),
+                "raza": _raza_corta_toro(r["raza"]),
+                "estado": est,
+                "fecha_baja": fb,
+            })
+        out.sort(key=lambda t: t["fecha_baja"] or "", reverse=True)
+        return out
+
     @app.get("/api/toros")
     def api_toros():
         """Lista de toros reproductores activos oficiales de la finca (T01..T05, prefijo T+número o marca [REPRODUCTOR])."""
@@ -392,7 +442,8 @@ def registrar(app, ctx, h):
                     "fecha_nacimiento": r["fecha_nacimiento"] or "",
                     "es_reproductor": True,
                 })
-            return jsonify({"ok": True, "toros": toros})
+            toros_baja = _toros_dados_de_baja(db_t)
+            return jsonify({"ok": True, "toros": toros, "toros_baja": toros_baja})
         except Exception as e:
             logger.exception("Error al listar toros: %s", e)
             return _error_interno(500, extra={"toros": []})
