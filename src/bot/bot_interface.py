@@ -33,10 +33,13 @@ class Bot:
     # ------------------------------------------------------------------ #
     def procesar_texto(self, texto: str, user_id: Optional[int] = None, rol: Optional[str] = None,
                        nombre: Optional[str] = None, canal: str = "Telegram",
-                       users_file: Optional[str] = None) -> str:
-        """``rol``: con TRABAJADOR, los eventos delicados (parto, muerte,
+                       users_file: Optional[str] = None, contexto: Optional[dict] = None) -> str:
+        """``contexto``: memoria de la respuesta anterior del chat (ver
+        QueryEngine.responder). ``rol``: con TRABAJADOR, los eventos delicados (parto, muerte,
         traslado, venta/movimiento) no se registran: quedan en la bandeja
         "Por revisar" hasta que un OWNER/ADMIN los apruebe."""
+        if rol is not None:
+            self.queries.ver_precios = str(rol).upper() != "TRABAJADOR"
         resultado = self.parser.parse(texto)
         eventos = resultado if isinstance(resultado, list) else [resultado]
 
@@ -50,7 +53,7 @@ class Bot:
         respuestas: list[str] = []
         for ev in eventos:
             if ev.tipo == "consulta":
-                respuestas.append(self.queries.responder(ev.texto or texto))
+                respuestas.append(self.queries.responder(ev.texto or texto, anterior=contexto))
             elif ev.tipo == "desconocido":
                 if len(eventos) == 1:
                     return "No pude interpretar ese mensaje. Intente una nota como " \

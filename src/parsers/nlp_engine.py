@@ -178,6 +178,15 @@ def es_consulta(texto: str) -> bool:
         tag_q = extraer_tag(t)
         if not tag_q or not any(c.isdigit() for c in tag_q):
             return True
+    # "último tratamiento", "la última venta", "ventas este año", "partos ayer":
+    # sin un arete con dígitos es una pregunta. Dictado por voz, antes se
+    # registraba un evento a un animal inexistente llamado "ultimo".
+    if re.search(r"^(?:y\s+)?(?:(?:la|el|las|los)\s+)?(?:\d+\s+)?(?:ultim|primer)[oa]s?\b"
+                 r"|^(?:total\s+de\s+)?(?:ventas|compras|partos|muertes|nacimientos|servicios|inseminaciones|palpaciones"
+                 r"|tratamientos|pesajes|traslados|destetes|celos)\b", t):
+        tag_u = extraer_tag(t)
+        if not tag_u or not any(c.isdigit() for c in tag_u):
+            return True
     # Plural + periodo sin arete/nombre puntual: casi siempre es una pregunta
     # agregada (ej. "animales muertos este mes", "vacas vendidas esta semana"),
     # no un evento sobre un animal concreto (esos sí traen un arete/nombre, ej.

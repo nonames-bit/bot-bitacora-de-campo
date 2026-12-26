@@ -2719,3 +2719,16 @@ def test_mensaje_directo_push_solo_al_destinatario(app_equipo, db_file, monkeypa
     entrar("7777").post("/api/mensajes-equipo", json={"texto": "Privado", "para_user_id": 100})
     assert [c["subscription_info"]["endpoint"] for c in llamadas] == ["https://fcm.googleapis.com/100"]
     assert json.loads(llamadas[0]["data"])["url"].startswith("/?chat=300&at=")
+
+
+def test_api_preguntar_memoria_y_sugerencias(client):
+    d1 = client.post("/api/preguntar", json={"pregunta": "cuántos animales se vendieron este año"}).get_json()
+    assert d1["contexto"]["consulta"]["evento"] == "VENTA" and "¿Y el año pasado?" in d1["sugerencias"]
+    d2 = client.post("/api/preguntar", json={"pregunta": "¿y el año pasado?", "contexto": d1["contexto"]}).get_json()
+    assert "año pasado" in d2["respuesta"]
+    d3 = client.post("/api/preguntar", json={"pregunta": "blablabla cosas raras sin sentido"}).get_json()
+    assert "No entendí" in d3["respuesta"] and d3["sugerencias"]
+    # Una memoria dañada no tumba el chat.
+    for malo in ("x", [1], {"consulta": 5, "texto": {}, "tag": [], "mencion": 3}):
+        r = client.post("/api/preguntar", json={"pregunta": "¿y la 47?", "contexto": malo})
+        assert r.status_code == 200

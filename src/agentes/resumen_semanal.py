@@ -183,7 +183,7 @@ _ESQUEMA_GEMINI = {
 }
 
 
-def modelo_configurado(timeout: float = 60.0) -> Optional[Modelo]:
+def modelo_configurado(timeout: float = 60.0, esquema: Optional[dict] = None) -> Optional[Modelo]:
     """Primer proveedor con clave en .env, en el mismo orden que src/llm."""
     from ..llm import _PROVIDERS_BARATOS, GeminiClient, GenericOpenAIClient, NvidiaClient
     clientes = [GenericOpenAIClient(p, pref, timeout=timeout) for p, pref in _PROVIDERS_BARATOS]
@@ -196,7 +196,7 @@ def modelo_configurado(timeout: float = 60.0) -> Optional[Modelo]:
     if gemini.is_available():
         def _con_gemini(sistema: str, conv: list[dict]) -> Optional[str]:
             texto = "\n\n".join(f"[{m['role']}]\n{m['content']}" for m in conv)
-            r = gemini.generate_structured(sistema, texto, _ESQUEMA_GEMINI, max_output_tokens=4096)
+            r = gemini.generate_structured(sistema, texto, esquema or _ESQUEMA_GEMINI, max_output_tokens=4096)
             return json.dumps(r, ensure_ascii=False) if r is not None else None
         return _con_gemini
     return None

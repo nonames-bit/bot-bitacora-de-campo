@@ -915,6 +915,7 @@ def crear_app(db_path: str = DB_PATH_DEFAULT, users_file: str = USERS_FILE_DEFAU
     # Límites holgados para uso real en campo con reintentos por mala señal.
     _API_LIMITES = {
         "voz": (12, 60.0),
+        "preguntar": (40, 60.0),
         "identificar": (30, 60.0),
         "satelite": (6, 300.0),
         "grafico": (40, 60.0),

@@ -16,8 +16,11 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -29,6 +32,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.Locale
 
 /**
  * Abre la bitácora (la misma página de siempre) y pide los permisos para
@@ -42,7 +46,9 @@ class MainActivity : Activity() {
     private var fotoCamara: Uri? = null
     private val pedirPermisos = 10
     private val pedirSiempre = 11
+    private val pedirMicrofono = 12
     private val elegirArchivo = 20
+    private var permisoWeb: PermissionRequest? = null
 
     private val host: String by lazy { Uri.parse(BuildConfig.URL_BITACORA).host ?: "" }
 
@@ -74,6 +80,26 @@ class MainActivity : Activity() {
         web.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
                 callback.invoke(origin, Uri.parse(origin).host == host, false)
+            }
+
+            // Micrófono del chat: solo para la bitácora y solo audio.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    val audio = PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    if (request.origin.host != host || !request.resources.contains(audio)) {
+                        request.deny()
+                    } else if (tiene(Manifest.permission.RECORD_AUDIO)) {
+                        request.grant(arrayOf(audio))
+                    } else {
+                        permisoWeb?.deny()
+                        permisoWeb = request
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), pedirMicrofono)
+                    }
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (permisoWeb == request) permisoWeb = null
             }
 
             override fun onShowFileChooser(
@@ -148,6 +174,12 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(code, permisos, resultados)
         if (code == pedirPermisos) despuesDePermisos()
         if (code == pedirSiempre) pedirBateria()
+        if (code == pedirMicrofono) {
+            val pedido = permisoWeb
+            permisoWeb = null
+            if (tiene(Manifest.permission.RECORD_AUDIO)) pedido?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            else pedido?.deny()
+        }
     }
 
     private fun despuesDePermisos() {
@@ -271,6 +303,20 @@ class MainActivity : Activity() {
             runOnUiThread { GpsService.detener(this@MainActivity) }
         }
 
+        /** Lee en voz alta una respuesta del chat. ``turno`` vuelve en __vozAndroidFin. */
+        @JavascriptInterface
+        fun hablar(texto: String, turno: String) {
+            runOnUiThread { decir(texto.take(1500), turno) }
+        }
+
+        @JavascriptInterface
+        fun callar() {
+            runOnUiThread {
+                vozPendiente = null
+                voz?.stop()
+            }
+        }
+
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
 
@@ -316,6 +362,62 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------ voz del asistente
+    private var voz: TextToSpeech? = null
+    private var vozLista = false
+    private var vozPendiente: Pair<String, String>? = null
+
+    private fun decir(texto: String, turno: String) {
+        val motor = voz
+        if (motor != null && vozLista) {
+            motor.speak(texto, TextToSpeech.QUEUE_FLUSH, null, turno)
+            return
+        }
+        vozPendiente = Pair(texto, turno)
+        if (motor != null) return // todavía está arrancando
+        voz = TextToSpeech(applicationContext) { estado -> runOnUiThread { alArrancarVoz(estado) } }
+    }
+
+    private fun alArrancarVoz(estado: Int) {
+        val motor = voz
+        val idioma = if (estado == TextToSpeech.SUCCESS && motor != null) {
+            listOf(Locale("es", "CO"), Locale("es", "US"), Locale("es", "MX"), Locale("es"))
+                .firstOrNull { motor.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
+        } else null
+        if (motor == null || idioma == null) {
+            motor?.shutdown()
+            voz = null
+            vozPendiente = null
+            avisarWeb("__vozAndroidError", "Este celular no tiene voz en español. Actívela en Ajustes → Texto a voz.")
+            return
+        }
+        motor.language = idioma
+        motor.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {}
+            override fun onDone(id: String?) = fin(id)
+            override fun onStop(id: String?, interrupted: Boolean) = fin(id)
+            @Deprecated("Lo exige la clase base")
+            override fun onError(id: String?) = fin(id)
+            private fun fin(id: String?) {
+                runOnUiThread { avisarWeb("__vozAndroidFin", id ?: "") }
+            }
+        })
+        vozLista = true
+        vozPendiente?.let { (texto, turno) -> decir(texto, turno) }
+        vozPendiente = null
+    }
+
+    override fun onPause() {
+        super.onPause()
+        voz?.stop()
+    }
+
+    override fun onDestroy() {
+        voz?.shutdown()
+        voz = null
+        super.onDestroy()
     }
 
     // ------------------------------------------------------------- huella
