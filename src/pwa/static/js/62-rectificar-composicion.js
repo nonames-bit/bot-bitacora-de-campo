@@ -18,7 +18,7 @@
       inp.type = "file";
       inp.id = "input-foto-animal-directo";
       inp.accept = "image/*";
-      inp.capture = "environment";
+      if (camaraDirectaOk()) inp.setAttribute("capture", "environment");
       inp.style.display = "none";
       document.body.appendChild(inp);
     }
@@ -68,6 +68,11 @@
       reader.readAsDataURL(file);
     };
 
+    if (!camaraDirectaOk() && !window.__avisoCamaraApp) {
+      window.__avisoCamaraApp = true;
+      mostrarToast("Elija la foto de la galería. Para tomarla con la cámara, actualice la app (toque su nombre arriba → Versión de la app).", "ambar");
+    }
+    inp.value = "";
     inp.click();
   }
   window.iniciarCapturaFotoAnimal = iniciarCapturaFotoAnimal;

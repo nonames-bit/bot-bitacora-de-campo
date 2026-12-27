@@ -48,6 +48,8 @@ class MainActivity : Activity() {
     private val pedirSiempre = 11
     private val pedirMicrofono = 12
     private val elegirArchivo = 20
+    private val pedirCamara = 13
+    private var selectorPendiente: WebChromeClient.FileChooserParams? = null
     private var permisoWeb: PermissionRequest? = null
 
     private val host: String by lazy { Uri.parse(BuildConfig.URL_BITACORA).host ?: "" }
@@ -174,6 +176,12 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(code, permisos, resultados)
         if (code == pedirPermisos) despuesDePermisos()
         if (code == pedirSiempre) pedirBateria()
+        if (code == pedirCamara) {
+            // Con o sin permiso se sigue: sin cámara queda la galería.
+            val params = selectorPendiente
+            selectorPendiente = null
+            if (params != null && archivoCallback != null) abrirSelectorArchivo(params, yaPidio = true)
+        }
         if (code == pedirMicrofono) {
             val pedido = permisoWeb
             permisoWeb = null
@@ -218,10 +226,19 @@ class MainActivity : Activity() {
     private fun tiene(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     // ------------------------------------------------------ fotos y archivos
-    private fun abrirSelectorArchivo(params: WebChromeClient.FileChooserParams) {
+    // La app declara CAMERA en el manifiesto; así Android NO deja abrir la
+    // cámara (ACTION_IMAGE_CAPTURE) hasta que la persona da el permiso. Antes
+    // nunca se pedía y el botón Foto no hacía nada (2026-12-27).
+    // Si la persona lo niega, Android deja de preguntar solo y queda la galería.
+    private fun abrirSelectorArchivo(params: WebChromeClient.FileChooserParams, yaPidio: Boolean = false) {
         val aceptaImagen = params.acceptTypes.isEmpty() || params.acceptTypes.any { it.isBlank() || it.startsWith("image") }
+        if (aceptaImagen && !yaPidio && !tiene(Manifest.permission.CAMERA)) {
+            selectorPendiente = params
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), pedirCamara)
+            return
+        }
         var camara: Intent? = null
-        if (aceptaImagen) {
+        if (aceptaImagen && tiene(Manifest.permission.CAMERA)) {
             try {
                 val dir = File(cacheDir, "fotos").apply { mkdirs() }
                 val f = File.createTempFile("foto_", ".jpg", dir)
@@ -246,8 +263,13 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intento, elegirArchivo)
         } catch (_: Exception) {
-            archivoCallback?.onReceiveValue(null)
-            archivoCallback = null
+            // Si la cámara no abre, al menos la galería.
+            try {
+                startActivityForResult(Intent.createChooser(params.createIntent(), "Elegir foto o archivo"), elegirArchivo)
+            } catch (_: Exception) {
+                archivoCallback?.onReceiveValue(null)
+                archivoCallback = null
+            }
         }
     }
 
@@ -319,6 +341,10 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        /** Esta app ya pide el permiso de cámara (las viejas no: el botón Foto no abría nada). */
+        @JavascriptInterface
+        fun camaraLista(): Boolean = true
 
         /** ¿Android deja mostrar avisos de esta app? */
         @JavascriptInterface

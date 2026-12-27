@@ -23,6 +23,19 @@
     ["1.0", "1.0 · Muy flaca"], ["1.5", "1.5"], ["2.0", "2.0 · Flaca"], ["2.5", "2.5"],
     ["3.0", "3.0 · Buena"], ["3.5", "3.5"], ["4.0", "4.0 · Gorda"], ["4.5", "4.5"], ["5.0", "5.0 · Muy gorda"]
   ];
+  // App Android vieja (antes de 2026-12-27): nunca pedía el permiso de
+  // cámara, así que un <input capture> no abría NADA (ni cámara ni galería).
+  // Ahí se quita "capture" para que al menos salga el selector con la galería.
+  function camaraDirectaOk() {
+    var app = window.BitacoraAndroid;
+    if (!app) return true;
+    try { return typeof app.camaraLista === "function" && !!app.camaraLista(); } catch (e) { return false; }
+  }
+  function ajustarCapturaApp(raiz) {
+    if (camaraDirectaOk()) return;
+    qa("input[type=file][capture]", raiz || document).forEach(function (el) { el.removeAttribute("capture"); });
+  }
+
   function opcionesCC(seleccionado) {
     return "<option value=''>Sin anotar</option>" + ESCALA_CC.map(function (o) {
       return "<option value='" + o[0] + "'" + (o[0] === seleccionado ? " selected" : "") + ">" + o[1] + "</option>";
@@ -15754,7 +15767,7 @@
   // HTML del panel "identificar por foto del arete" (solo en el dashboard,
   // no en la página /ficha/<tag> que llega desde el QR ya identificado).
   function inputFotoIdentHtml() {
-    return "<input type='file' id='f-ident-foto' class='input-foto-oculto' accept='image/*' capture='environment'>"
+    return "<input type='file' id='f-ident-foto' class='input-foto-oculto' accept='image/*'" + (camaraDirectaOk() ? " capture='environment'" : "") + ">"
       + "<label for='f-ident-foto' class='btn-foto-campo'>" + icon("camera", 15) + "Tomar foto o elegir</label>"
       + "<span class='foto-nombre' id='ident-foto-nombre'>Ninguna foto</span>";
   }
@@ -17751,7 +17764,7 @@
       inp.type = "file";
       inp.id = "input-foto-animal-directo";
       inp.accept = "image/*";
-      inp.capture = "environment";
+      if (camaraDirectaOk()) inp.setAttribute("capture", "environment");
       inp.style.display = "none";
       document.body.appendChild(inp);
     }
@@ -17801,6 +17814,11 @@
       reader.readAsDataURL(file);
     };
 
+    if (!camaraDirectaOk() && !window.__avisoCamaraApp) {
+      window.__avisoCamaraApp = true;
+      mostrarToast("Elija la foto de la galería. Para tomarla con la cámara, actualice la app (toque su nombre arriba → Versión de la app).", "ambar");
+    }
+    inp.value = "";
     inp.click();
   }
   window.iniciarCapturaFotoAnimal = iniciarCapturaFotoAnimal;
@@ -21168,6 +21186,7 @@
 
   // Inicializar visor lightbox para fichas y gráficos en toda la app
   setupLightboxVisor();
+  ajustarCapturaApp();
   setupInstalacionApp();
   setupVacaHeaderInteractivo();
   setupMenuUsuario();

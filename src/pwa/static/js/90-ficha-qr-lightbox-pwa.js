@@ -488,6 +488,7 @@
 
   // Inicializar visor lightbox para fichas y gráficos en toda la app
   setupLightboxVisor();
+  ajustarCapturaApp();
   setupInstalacionApp();
   setupVacaHeaderInteractivo();
   setupMenuUsuario();
