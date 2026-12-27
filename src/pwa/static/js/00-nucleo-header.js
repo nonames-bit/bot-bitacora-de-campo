@@ -16,6 +16,19 @@
     ["1.0", "1.0 · Muy flaca"], ["1.5", "1.5"], ["2.0", "2.0 · Flaca"], ["2.5", "2.5"],
     ["3.0", "3.0 · Buena"], ["3.5", "3.5"], ["4.0", "4.0 · Gorda"], ["4.5", "4.5"], ["5.0", "5.0 · Muy gorda"]
   ];
+  // App Android vieja (antes de 2026-12-27): nunca pedía el permiso de
+  // cámara, así que un <input capture> no abría NADA (ni cámara ni galería).
+  // Ahí se quita "capture" para que al menos salga el selector con la galería.
+  function camaraDirectaOk() {
+    var app = window.BitacoraAndroid;
+    if (!app) return true;
+    try { return typeof app.camaraLista === "function" && !!app.camaraLista(); } catch (e) { return false; }
+  }
+  function ajustarCapturaApp(raiz) {
+    if (camaraDirectaOk()) return;
+    qa("input[type=file][capture]", raiz || document).forEach(function (el) { el.removeAttribute("capture"); });
+  }
+
   function opcionesCC(seleccionado) {
     return "<option value=''>Sin anotar</option>" + ESCALA_CC.map(function (o) {
       return "<option value='" + o[0] + "'" + (o[0] === seleccionado ? " selected" : "") + ">" + o[1] + "</option>";
