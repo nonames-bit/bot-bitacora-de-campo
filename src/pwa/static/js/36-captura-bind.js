@@ -730,6 +730,7 @@
       bindDesteteBusquedaCria();
       bindSecadoDesteteJuntos();
       bindVentaConCria();
+      bindTrasladoConCria();
       bindTipoEventoParto();
       bindSugerenciaTagCriaParto();
       bindToroParto();
@@ -1526,6 +1527,70 @@
       fVaca.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(buscar, 600); });
     }
 
+    // Traslado con cría: al mover una vaca parida que tiene su cría al pie
+    // (sin destetar y la madre sin secar), aparece "¿Mover también la cría?"
+    // (Jaime, 2026-12-27: "si se mueve una vaca parida a otro potrero debería
+    // salir la opción ... si es cría y está la vaca amamantando"). Viene
+    // marcada porque la cría al pie va con la madre; se desmarca si no.
+    // Sin señal no se puede saber: se muestra y el servidor busca la cría
+    // al sincronizar (si no hay, solo se mueve la vaca).
+    var _criaTraslado = null;
+    function bindTrasladoConCria() {
+      _criaTraslado = null;
+      if (_tipoCapturaActual !== "traslado") return;
+      var fVaca = document.getElementById("cap-tag");
+      var wrap = document.getElementById("cap-mover-cria-wrap");
+      var chk = document.getElementById("cap-mover-cria");
+      var txt = document.getElementById("cap-mover-cria-txt");
+      var info = document.getElementById("cap-mover-cria-info");
+      var chkMasivo = document.getElementById("cap-trasl-masivo");
+      if (!fVaca || !wrap || !chk || !info) return;
+      var timer = null;
+      var ultimaVaca = null;
+      var ocultar = function () {
+        _criaTraslado = null;
+        ultimaVaca = null;
+        wrap.style.display = "none";
+        chk.checked = false;
+        info.textContent = "";
+      };
+      var mostrar = function (vaca, textoCasilla, textoInfo) {
+        if (ultimaVaca !== vaca) chk.checked = true;
+        ultimaVaca = vaca;
+        if (txt) txt.textContent = textoCasilla;
+        info.textContent = textoInfo;
+        wrap.style.display = "block";
+      };
+      var buscar = function () {
+        var vaca = fVaca.value.trim();
+        if (!vaca || (chkMasivo && chkMasivo.checked)) { ocultar(); return; }
+        if (vaca === ultimaVaca && wrap.style.display !== "none" && _criaTraslado) return;
+        if (!navigator.onLine) {
+          _criaTraslado = null;
+          mostrar(vaca, "¿Mover también la cría (al pie)?",
+            "Sin señal: si la vaca tiene cría al pie, se mueve al sincronizar.");
+          return;
+        }
+        fetch("/api/cria-activa?al_pie=1&vaca=" + encodeURIComponent(vaca))
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (fVaca.value.trim() !== vaca) return;
+            if (res && res.encontrada) {
+              _criaTraslado = res.cria_tag;
+              mostrar(vaca, "¿Mover también la cría " + res.cria_tag + "?",
+                "Está al pie de " + vaca + ". Se registra un traslado para cada una.");
+            } else {
+              ocultar();
+            }
+          })
+          .catch(function () { /* sin respuesta: la casilla sigue como estaba */ });
+      };
+      fVaca.addEventListener("blur", buscar);
+      fVaca.addEventListener("change", buscar);
+      fVaca.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(buscar, 600); });
+      if (chkMasivo) chkMasivo.addEventListener("change", function () { if (chkMasivo.checked) ocultar(); });
+    }
+
     // Parto: alterna el bloque de "Cría 2" cuando el tipo elegido es
     // GEMELAR (parto múltiple), ver camposHtmlCaptura('parto').
     var TIPOS_EVENTO_SIN_CRIA = ["ABORTO", "REABSORCION", "MOMIFICACION", "MACERACION", "MUERTE_FETAL"];
@@ -1834,6 +1899,10 @@
           payload.potrero_origen = (q("#cap-pot-orig") && q("#cap-pot-orig").value) || null;
           payload.potrero_destino = (q("#cap-pot-dest") && q("#cap-pot-dest").value || "").trim();
           payload.motivo = (q("#cap-motivo") && q("#cap-motivo").value) || null;
+          var wrapMoverCria = q("#cap-mover-cria-wrap");
+          payload.mover_cria = !!(wrapMoverCria && wrapMoverCria.style.display !== "none"
+            && q("#cap-mover-cria") && q("#cap-mover-cria").checked);
+          if (payload.mover_cria && _criaTraslado) payload.cria_tag = _criaTraslado;
         } else if (_tipoCapturaActual === "celo") {
           payload.vaca_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.am_pm = (q("#cap-am-pm") && q("#cap-am-pm").value) || "AM";

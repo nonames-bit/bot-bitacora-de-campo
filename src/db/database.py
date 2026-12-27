@@ -1650,6 +1650,32 @@ class Database:
             self.execute("UPDATE animales SET potrero_id = ? WHERE id_animal = ?", (destino, animal_id))
         return tid
 
+    def trasladar_vaca_con_cria(self, vaca_tag, fecha=None, lote=None,
+                                potrero_origen=None, potrero_destino=None,
+                                motivo=None, cria_tag=None,
+                                registrado_por=None) -> Optional[str]:
+        """Traslado de la vaca junto con su cría al pie (casilla "¿Mover
+        también la cría?" de Registrar > Traslado). Cada una queda con su
+        propio traslado; el origen de la cría es el potrero donde estaba ella.
+        Devuelve el arete de la cría movida, o None si la vaca no tenía cría
+        al pie (solo se mueve la vaca)."""
+        cria = self.cria_al_pie_para_venta(vaca_tag, cria_tag)
+        self.registrar_traslado(vaca_tag, fecha=fecha, lote=lote,
+                                potrero_origen=potrero_origen,
+                                potrero_destino=potrero_destino,
+                                motivo=motivo, registrado_por=registrado_por)
+        if not cria:
+            return None
+        fila = self.get_animal(self.resolve_animal(cria))
+        origen_cria = fila["potrero_id"] if fila and fila["potrero_id"] else potrero_origen
+        nota = f"Con su madre {str(vaca_tag).strip()}"
+        self.registrar_traslado(cria, fecha=fecha, lote=lote,
+                                potrero_origen=origen_cria,
+                                potrero_destino=potrero_destino,
+                                motivo=f"{motivo} · {nota}" if motivo else nota,
+                                registrado_por=registrado_por)
+        return cria
+
     def registrar_destete(self, cria_tag, fecha=None, peso_kg=None,
                           potrero_cria=None, potrero_madre=None, cond_corporal_madre=None,
                           peso_madre_kg=None, notas=None, registrado_por=None) -> int:
@@ -2078,8 +2104,8 @@ class Database:
         return None if seca else cria
 
     def cria_al_pie_para_venta(self, vaca_tag, cria_tag=None) -> Optional[str]:
-        """Arete de la cría que se vende junto con la vaca (casilla "Vender
-        también la cría" de la Venta). Acepta la cría que el operario vio en
+        """Arete de la cría que se vende o se mueve junto con la vaca
+        (casillas "Vender también la cría" y "¿Mover también la cría?"). Acepta la cría que el operario vio en
         pantalla solo si sigue siendo de esta vaca y está ACTIVA; si no, busca
         la cría activa sin destetar más reciente. None si no hay ninguna."""
         madre_id = self.resolve_animal(vaca_tag)
