@@ -104,7 +104,7 @@ class HatoQueryMixin:
         if re.search(r"\bdestetad[oa]s\b", t) and re.search(r"\bcuant|\bhay\b|\bque\b|\bcuales\b", t):
             return self._destetados_activos(t)
         if re.search(r"\bsincroniz|\biatf\b|\bprotocolo", t):
-            return self._lista_tareas("servir") + "\n<i>Son las vacas vacías que ya pasaron la espera posparto: candidatas para sincronizar (IATF).</i>"
+            return self._lista_tareas("servir") + "\n<i>Son las vacas vacías que ya pasaron la espera posparto: candidatas para sincronizar (IATF).</i>" + self._aviso_reproduccion()
         # Listas de Tareas: "qué vacas hay para palpar", "terneros para castrar".
         if re.search(r"\bpala?par\b|\bsin\s+palpa", t):
             return self._lista_tareas("palpar")
@@ -237,6 +237,24 @@ class HatoQueryMixin:
             out[clave].append(r["tag"] or str(r["id_animal"]))
         return out
 
+    def _aviso_reproduccion(self) -> str:
+        """Advierte cuando muchas hembras adultas figuran vacías solo porque no
+        se les ha anotado palpación ni servicio (y no están recién paridas)."""
+        limite, total, sin_dato = self.hoy - timedelta(days=180), 0, 0
+        for r in self.db.query(SQL_VIENTRES_ACTIVOS):
+            fn, parto = to_date(r["fecha_nacimiento"]), to_date(r["ult_parto"])
+            if not r["n_partos"] and (not fn or (self.hoy - fn).days < EDAD_ADULTA_DIAS):
+                continue
+            total += 1
+            if _estado_actual(r) in ("PRENADA", "EN_ESPERA") or (parto and (self.hoy - parto).days < 60):
+                continue
+            ultimo = max((d for d in (to_date(r["ult_diag_fecha"]), to_date(r["ult_serv_fecha"])) if d), default=None)
+            sin_dato += ultimo is None or ultimo < limite
+        if sin_dato < 5 or sin_dato < 0.2 * total:
+            return ""
+        return (f"\n⚠️ A {sin_dato} de {total} hembras adultas no se les ha anotado palpación ni servicio en 6 meses. "
+                "Figuran vacías, pero puede haber preñadas sin registrar.")
+
     def _vacas_estado_reproductivo(self, estado: str) -> str:
         grupos = self._vientres_por_estado()
         titulos = {"PRENADA": "Vacas preñadas", "VACIA": "Vacas vacías (abiertas)",
@@ -250,7 +268,7 @@ class HatoQueryMixin:
             f"{len(grupos['EN_ESPERA'])} servidas sin diagnóstico. Cuenta vacas y novillas activas "
             "según el último diagnóstico o servicio.</i>"
         )
-        return "\n".join(lineas)
+        return "\n".join(lineas) + self._aviso_reproduccion()
 
     def _dias_abiertos_animal(self, tag) -> str:
         aid = self.db.resolve_animal(tag)
@@ -305,11 +323,15 @@ class HatoQueryMixin:
     # Leche del hato
     # ------------------------------------------------------------------ #
     def _leche_hato(self, fecha: str | None = None) -> str:
+        viejo = ""
         if fecha is None:
             fila = self.db.query_one("SELECT MAX(fecha) f FROM produccion_leche WHERE litros > 0")
             fecha = fila["f"] if fila else None
             if not fecha:
                 return "No hay producción de leche registrada."
+            dias = (self.hoy - to_date(fecha)).days
+            if dias > 7:
+                viejo = f" (⚠️ hace {dias} días: es el último registro, no la leche de hoy)"
         dia = self.db.query_one(
             "SELECT SUM(litros) l, COUNT(*) n FROM produccion_leche WHERE fecha = ? AND litros > 0", (fecha,))
         if not dia or not dia["l"]:
@@ -318,7 +340,7 @@ class HatoQueryMixin:
         sem = self.db.query_one(
             "SELECT SUM(litros) l, COUNT(DISTINCT fecha) d FROM produccion_leche "
             "WHERE fecha >= ? AND fecha <= ? AND litros > 0", (desde, fecha))
-        texto = f"🥛 Leche del {fecha}: <b>{_fmt_es_co(int(round(dia['l'])))} litros</b>"
+        texto = f"🥛 Leche del {fecha}: <b>{_fmt_es_co(int(round(dia['l'])))} litros</b>{viejo}"
         if sem and sem["d"] and sem["d"] > 1:
             texto += f"\nPromedio de los últimos 7 días: {_fmt_es_co(int(round(sem['l'] / sem['d'])))} litros/día"
         return texto
