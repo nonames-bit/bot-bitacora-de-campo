@@ -312,15 +312,29 @@ def registrar(app, ctx, h):
                     if id_local:
                         ids_ok.append(id_local)
                 elif tipo == "traslado":
-                    db_sync.registrar_traslado(
-                        animal_tag=payload.get("animal_tag") or payload.get("tag"),
-                        fecha=fecha,
-                        lote=payload.get("lote"),
-                        potrero_origen=payload.get("potrero_origen"),
-                        potrero_destino=payload.get("potrero_destino"),
-                        motivo=payload.get("motivo"),
-                        registrado_por=uid,
-                    )
+                    if payload.get("mover_cria"):
+                        # Casilla "¿Mover también la cría?": la cría al pie
+                        # va al mismo potrero, con su propio traslado.
+                        db_sync.trasladar_vaca_con_cria(
+                            vaca_tag=payload.get("animal_tag") or payload.get("tag"),
+                            fecha=fecha,
+                            lote=payload.get("lote"),
+                            potrero_origen=payload.get("potrero_origen"),
+                            potrero_destino=payload.get("potrero_destino"),
+                            motivo=payload.get("motivo"),
+                            cria_tag=payload.get("cria_tag"),
+                            registrado_por=uid,
+                        )
+                    else:
+                        db_sync.registrar_traslado(
+                            animal_tag=payload.get("animal_tag") or payload.get("tag"),
+                            fecha=fecha,
+                            lote=payload.get("lote"),
+                            potrero_origen=payload.get("potrero_origen"),
+                            potrero_destino=payload.get("potrero_destino"),
+                            motivo=payload.get("motivo"),
+                            registrado_por=uid,
+                        )
                     _guardar_foto_evento(db_sync, payload, tipo, fecha, uid)
                     procesados += 1
                     if id_local:
