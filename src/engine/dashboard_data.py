@@ -3071,12 +3071,27 @@ def calcular_estados_zootecnicos(f: dict) -> dict:
                 detalle_fisio = f"Lactancia activa: {del_dias} Días En Leche (parto: {f_p})" if f_p else "Lactancia activa"
             elif lactancia.get("estado") == "Seca":
                 cod_fisio = "VACA_SECA"
-                titulo_fisio = "Vaca Seca"
-                badge_fisio = "Vaca Seca"
                 color_fisio = "ambar"
                 icono_fisio = "grass"
                 f_sec = lactancia.get("fecha_secado")
-                detalle_fisio = f"Secada el {f_sec} (preparación para parto)" if f_sec else "Período seco (sin ordeño)"
+                if lactancia.get("estado_confirmado") and f_sec:
+                    titulo_fisio = "Vaca Seca"
+                    badge_fisio = "Vaca Seca"
+                    detalle_fisio = f"Secada el {f_sec}"
+                else:
+                    # Sin secado anotado: la app lo SUPONE (fuera del lote de
+                    # ordeño o muchos días en leche). Decirlo, no afirmarlo.
+                    titulo_fisio = "Seca (calculado, sin secado anotado)"
+                    badge_fisio = "Seca (calculado)"
+                    motivo = str(lactancia.get("motivo") or "")
+                    pot = f.get("potrero")
+                    if motivo.startswith("Fuera del lote") and pot:
+                        detalle_fisio = (f"No tiene secado anotado. Sale seca porque está en {pot}, "
+                                         "que no está marcado como potrero de ordeño (Leche → Lote de ordeño).")
+                    elif motivo:
+                        detalle_fisio = f"No tiene secado anotado. {motivo}."
+                    else:
+                        detalle_fisio = "No tiene secado anotado."
             else:
                 pot_nom = str(f.get("potrero") or "").upper()
                 if re.search(r"ORDE[NÑ]O|PARIDA", pot_nom):
@@ -3088,11 +3103,11 @@ def calcular_estados_zootecnicos(f: dict) -> dict:
                     detalle_fisio = "En lote de ordeño activo"
                 else:
                     cod_fisio = "VACA_SECA"
-                    titulo_fisio = "Vaca Seca"
-                    badge_fisio = "Vaca Seca"
+                    titulo_fisio = "Seca (calculado, sin secado anotado)"
+                    badge_fisio = "Seca (calculado)"
                     color_fisio = "ambar"
                     icono_fisio = "grass"
-                    detalle_fisio = "Vaca en período seco / horra"
+                    detalle_fisio = "No tiene parto ni secado anotados para saber si se ordeña."
 
     # 2. Estado Reproductivo (Ciclo Vigente)
     cod_repro = "SIN_DATOS"
