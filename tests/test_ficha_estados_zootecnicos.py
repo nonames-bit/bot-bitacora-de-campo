@@ -127,3 +127,21 @@ def test_seca_con_secado_anotado():
         {"del_dias": 162, "estado": "Seca", "estado_confirmado": True, "fecha_secado": "2026-12-01"}))
     assert res["fisiologico"]["badge"] == "Vaca Seca"
     assert "2026-12-01" in res["fisiologico"]["detalle"]
+
+
+
+def test_seca_calculada_con_cria_sugiere_a_toda_leche():
+    f = _vaca_seca({"del_dias": 162, "estado": "Seca", "estado_confirmado": False,
+                    "motivo": "Fuera del lote de ordeño"})
+    f["acciones_manga"] = {"secar": True, "destete": {"vaca": "V075", "cria": "V075-3"}}
+    fis = calcular_estados_zootecnicos(f)["fisiologico"]
+    assert fis["badge"] == "Seca (calculado)"
+    assert "V075-3" in fis["detalle"] and "A toda leche" in fis["detalle"]
+
+
+def test_vaca_a_toda_leche():
+    f = _vaca_seca({"del_dias": 162, "estado": "En ordeño", "estado_confirmado": True, "en_pausa": True,
+                    "pausa_fecha_inicio": "2026-12-27", "pausa_motivo": "Con la cría"})
+    fis = calcular_estados_zootecnicos(f)["fisiologico"]
+    assert fis["badge"] == "A toda leche"
+    assert "2026-12-27" in fis["detalle"]

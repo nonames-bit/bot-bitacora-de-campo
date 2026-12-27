@@ -388,7 +388,8 @@ def registrar(app, ctx, h):
         """Marca que la vaca <tag> dejó de ordeñarse TEMPORALMENTE (ej. se
         soltó el ternero con la vaca porque nació flaco), sin secarla -- ver
         Database.registrar_pausa_ordeno. Afecta el promedio litros/vaca/día
-        del recibo de quincena (Leche), no el estado de lactancia."""
+        del recibo de quincena (Leche) y deja la vaca "A toda leche" (en
+        lactancia) aunque esté fuera del lote de ordeño."""
         datos = request.get_json(silent=True) or {}
         db_a = _db(db_path)
         try:

@@ -16116,33 +16116,40 @@
       var lac = f.lactancia || {};
       var h3 = "<h4>Estado de lactancia</h4>";
       if (lac && lac.fecha_parto) {
+        // Mismo nombre que la etiqueta de arriba de la ficha (estado_fisiologico).
+        var efL = f.estado_fisiologico || {};
+        var nomEstado = efL.badge || lac.estado;
         var txtEstado = lac.estado_confirmado && lac.fecha_secado
-          ? esc(lac.estado) + " (secada el " + esc(lac.fecha_secado) + ")"
-          : esc(lac.estado) + (lac.motivo ? " (" + esc(lac.motivo) + ")" : "");
+          ? esc(nomEstado) + " (secada el " + esc(lac.fecha_secado) + ")"
+          : esc(nomEstado) + (lac.motivo && !lac.en_pausa ? " (" + esc(lac.motivo) + ")" : "");
         h3 += "<p class='aviso'>" + icon("milk", 14) + txtEstado + " · <b>" + esc(lac.del_dias) + "</b> DEL (parto " + esc(lac.fecha_parto) + ")</p>";
-        if (lac.estado === "En ordeño") {
-          if (lac.en_pausa) {
-            h3 += "<div class='card' style='padding:10px 14px; margin:8px 0; border-left:3px solid var(--color-ambar-txt, #D97706);'>"
-              + "<p style='margin:0 0 8px; font-size:13px;'>" + icon("pause", 14) + "<b>Ordeño en pausa" + (lac.pausa_motivo ? " · " + esc(lac.pausa_motivo) : "") + "</b>"
-              + (lac.pausa_fecha_inicio ? " (desde " + esc(fechaCorta(lac.pausa_fecha_inicio)) + ")" : "")
-              + " — no se cuenta en el promedio litros/vaca/día.</p>"
-              + "<button type='button' class='tema-btn' data-accion='reanudar-ordeno' data-tag='" + esc(f.tag) + "' style='padding:8px 14px; cursor:pointer;'>▶ Reanudar ordeño</button>"
-              + "</div>";
-          } else {
-            h3 += "<div style='margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;'>"
-              + "<button type='button' class='tema-btn' data-accion='pausar-ordeno' data-tag='" + esc(f.tag) + "' style='padding:8px 14px; cursor:pointer;'>" + icon("pause", 14) + "Pausar ordeño (no se está ordeñando)</button>"
-              + "<button type='button' class='tema-btn' data-accion='registrar-secado' data-tag='" + esc(f.tag) + "' style='padding:8px 14px; cursor:pointer;'>" + icon("milk", 14) + "Ya está seca</button>"
-              + "</div>";
+        var secaCalculada = lac.estado === "Seca" && !lac.estado_confirmado;
+        if (lac.en_pausa) {
+          h3 += "<div class='card' style='padding:10px 14px; margin:8px 0; border-left:3px solid var(--color-ambar-txt, #D97706);'>"
+            + "<p style='margin:0 0 8px; font-size:13px;'>" + icon("pause", 14) + "<b>A toda leche" + (lac.pausa_motivo ? " · " + esc(lac.pausa_motivo) : "") + "</b>"
+            + (lac.pausa_fecha_inicio ? " (desde " + esc(fechaCorta(lac.pausa_fecha_inicio)) + ")" : "")
+            + " — no se ordeña; no cuenta en el promedio litros/vaca/día.</p>"
+            + "<button type='button' class='tema-btn' data-accion='reanudar-ordeno' data-tag='" + esc(f.tag) + "' style='padding:8px 14px; cursor:pointer;'>▶ Volver a ordeñar</button>"
+            + "</div>";
+        } else if (lac.estado === "En ordeño" || secaCalculada) {
+          if (secaCalculada) {
+            h3 += "<p style='margin:6px 0; font-size:13px;'>No tiene secado anotado. Si está con la cría y no se ordeña, márquela <b>A toda leche</b>; si de verdad se secó, toque <b>Ya está seca</b>.</p>";
           }
+          h3 += "<div style='margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;'>"
+            + "<button type='button' class='tema-btn' data-accion='pausar-ordeno' data-tag='" + esc(f.tag) + "' style='padding:8px 14px; cursor:pointer;'>" + icon("pause", 14) + "A toda leche (con la cría, no se ordeña)</button>"
+            + "<button type='button' class='tema-btn' data-accion='registrar-secado' data-tag='" + esc(f.tag) + "' style='padding:8px 14px; cursor:pointer;'>" + icon("milk", 14) + "Ya está seca</button>"
+            + "</div>";
         }
       } else {
         h3 += vacio("Sin lactancia activa (sin parto registrado o es macho).");
       }
       h3 += "<h4>Controles de leche</h4>"
         + tabla(f.controles_leche, [["fecha", "Fecha"], ["litros", "Litros", "num"]], "Sin controles individuales.");
-      var img = "<div class='grafico-wrap'><img src='/api/ficha/" + encodeURIComponent(f.tag)
-        + "/grafico/lactancia' alt='Curva de lactancia' loading='lazy' data-onerror-hide='self'></div>";
-      h3 += img;
+      // Sin controles no hay curva: no dejar un recuadro vacío.
+      if (f.controles_leche && f.controles_leche.length) {
+        h3 += "<div class='grafico-wrap'><img src='/api/ficha/" + encodeURIComponent(f.tag)
+          + "/grafico/lactancia' alt='Curva de lactancia' loading='lazy' data-onerror-hide='parent'></div>";
+      }
       return h3;
     }
     if (id === "pesos") {
@@ -17212,8 +17219,8 @@
 
   function ejecutarPausaOrdeno(tag) {
     if (!tag) return;
-    var motivo = window.prompt("Motivo de la pausa (ej. Ternero flaco, se suelta con la vaca):", "Ternero suelto con la vaca") || "";
-    mostrarToast("Guardando pausa de ordeño...", "ambar");
+    var motivo = window.prompt("A toda leche: motivo (ej. con la cría, baja producción):", "Con la cría") || "";
+    mostrarToast("Guardando a toda leche...", "ambar");
     fetch("/api/animal/" + encodeURIComponent(tag) + "/pausa-ordeno", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -17225,7 +17232,7 @@
           alert("Error al pausar el ordeño: " + ((res.data && res.data.error) || "Error desconocido"));
           return;
         }
-        mostrarToast("Ordeño pausado. No se contará en el promedio litros/vaca.", "verde");
+        mostrarToast("Marcada a toda leche. No cuenta en el promedio litros/vaca.", "verde");
         vibrarConfirmacion();
         abrirFichaDesdeTag(tag, "leche");
       })

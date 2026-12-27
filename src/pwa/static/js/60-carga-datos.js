@@ -292,8 +292,8 @@
 
   function ejecutarPausaOrdeno(tag) {
     if (!tag) return;
-    var motivo = window.prompt("Motivo de la pausa (ej. Ternero flaco, se suelta con la vaca):", "Ternero suelto con la vaca") || "";
-    mostrarToast("Guardando pausa de ordeño...", "ambar");
+    var motivo = window.prompt("A toda leche: motivo (ej. con la cría, baja producción):", "Con la cría") || "";
+    mostrarToast("Guardando a toda leche...", "ambar");
     fetch("/api/animal/" + encodeURIComponent(tag) + "/pausa-ordeno", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -305,7 +305,7 @@
           alert("Error al pausar el ordeño: " + ((res.data && res.data.error) || "Error desconocido"));
           return;
         }
-        mostrarToast("Ordeño pausado. No se contará en el promedio litros/vaca.", "verde");
+        mostrarToast("Marcada a toda leche. No cuenta en el promedio litros/vaca.", "verde");
         vibrarConfirmacion();
         abrirFichaDesdeTag(tag, "leche");
       })
