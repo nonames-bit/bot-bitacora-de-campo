@@ -311,6 +311,15 @@
       }
     }
 
+    // Avisa a la pantalla (p. ej. Traslado llena el Potrero Origen) en qué
+    // potrero está hoy el animal. potrero = null si no existe, ya no está en
+    // el hato o no tiene potrero.
+    function avisar(tag, potrero) {
+      try {
+        inp.dispatchEvent(new CustomEvent("resumen-arete", { detail: { tag: tag, potrero: potrero || null } }));
+      } catch (eAv) { /* navegador viejo */ }
+    }
+
     function sinSenal(tag) {
       _hatoBasico(function (m) {
         if (inp.value.trim() !== tag) return;
@@ -318,6 +327,7 @@
         if (a) pintar(_resumenBasicoHtml(a));
         else if (m) pintar(_noExisteHtml(tag, true));
         else pintar("");
+        avisar(tag, a ? a.potrero : null);
       });
     }
 
@@ -326,7 +336,7 @@
       if (tag === ultimo) return;
       ultimo = tag;
       abierto = false;
-      if (!tag) { pintar(""); return; }
+      if (!tag) { pintar(""); avisar("", null); return; }
       fetch("/api/animal/" + encodeURIComponent(tag) + "/resumen")
         .then(function (r) {
           var guardado = r.headers.get("X-SW-Stored-At");
@@ -336,8 +346,9 @@
           if (inp.value.trim() !== tag) return;
           var d = res.d || {};
           if (!res.ok || d._offline) { sinSenal(tag); return; }
-          if (!d.existe) { pintar(_noExisteHtml(tag, false)); return; }
+          if (!d.existe) { pintar(_noExisteHtml(tag, false)); avisar(tag, null); return; }
           pintar(_resumenHtml(d, res.guardado ? _hace(res.guardado) : ""));
+          avisar(tag, d.baja ? null : d.potrero);
         })
         .catch(function () { if (inp.value.trim() === tag) sinSenal(tag); });
     }

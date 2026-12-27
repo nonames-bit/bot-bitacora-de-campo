@@ -1344,6 +1344,38 @@
       }
       chk.addEventListener("change", toggle);
       toggle();
+      bindOrigenDesdeArete(fTag, fOrigen);
+    }
+
+    // Traslado de un animal: el Potrero Origen se llena solo con el potrero
+    // donde está hoy el animal (Jaime, 2026-12-27: "en donde dice potrero
+    // origen debería salir el potrero en que está actualmente el animal").
+    // El dato llega del resumen del arete (37-resumen-arete.js), que también
+    // sirve sin señal con la lista del hato guardada. Si el operario escribe
+    // el origen a mano, no se le cambia.
+    function bindOrigenDesdeArete(fTag, fOrigen) {
+      if (!fTag || !fOrigen || fOrigen.__origenAuto) return;
+      fOrigen.__origenAuto = true;
+      var aMano = false;
+      var nota = document.createElement("div");
+      nota.className = "cap-origen-nota";
+      nota.hidden = true;
+      if (fOrigen.parentNode) fOrigen.parentNode.appendChild(nota);
+      fOrigen.addEventListener("input", function (e) {
+        if (e.isTrusted) { aMano = !!fOrigen.value.trim(); nota.hidden = true; }
+      });
+      fTag.addEventListener("resumen-arete", function (e) {
+        var d = (e && e.detail) || {};
+        if (aMano) return;
+        if (d.potrero) {
+          fOrigen.value = d.potrero;
+          nota.textContent = "Potrero donde está hoy " + d.tag;
+          nota.hidden = false;
+        } else {
+          if (!nota.hidden) fOrigen.value = "";
+          nota.hidden = true;
+        }
+      });
     }
 
     // Destete: el operario busca por el arete de la VACA (lo recuerda
