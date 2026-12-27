@@ -112,14 +112,14 @@ def _vaca_seca(lactancia):
 
 
 def test_seca_calculada_sin_secado_lo_dice():
-    """Sin secado anotado, 'Seca' es una suposición (fuera del lote de ordeño):
+    """Sin secado anotado, 'Seca' es una suposición (un año de parida):
     la ficha no debe afirmar 'Vaca Seca' como si alguien la hubiera secado."""
     res = calcular_estados_zootecnicos(_vaca_seca(
         {"del_dias": 162, "estado": "Seca", "estado_confirmado": False, "motivo": "Fuera del lote de ordeño"}))
     fis = res["fisiologico"]
     assert fis["codigo"] == "VACA_SECA"
     assert fis["badge"] == "Seca (calculado)"
-    assert "OLEGARIO I" in fis["detalle"] and "Lote de ordeño" in fis["detalle"]
+    assert "sin secado anotado" in fis["detalle"]
 
 
 def test_seca_con_secado_anotado():

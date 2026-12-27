@@ -1439,18 +1439,22 @@ def test_consulta_ayuda_rectificar_chapeta(db):
 
 
 
-def test_ficha_telegram_seca_segun_lote_de_ordeno(db):
-    # Misma regla que la PWA (engine/lactancia.py): el lote de ordeño manda,
-    # no los días en leche.
+def test_ficha_telegram_seca_solo_por_lo_anotado(db):
+    # Misma regla que la PWA (engine/lactancia.py): el potrero no cuenta
+    # (Jaime 2026-12-27); seca = secado anotado o un año sin secado.
     db.registrar_potrero(nombre="ORDENO SANTA MARTHA", codigo="P1")
     db.registrar_potrero(nombre="OLEGARIO II", codigo="P2")
     db.registrar_animal("A015", sexo="Hembra", fecha_nacimiento="2019-01-01", estado="ACTIVO", potrero="OLEGARIO II")
-    db.registrar_parto("A015", fecha="2025-04-02", sexo_cria="Macho")  # 513 DEL, fuera del lote
+    db.registrar_parto("A015", fecha="2025-04-02", sexo_cria="Macho")  # 513 DEL sin secado
     db.registrar_animal("LARGA", sexo="Hembra", fecha_nacimiento="2019-01-01", estado="ACTIVO",
                         potrero="ORDENO SANTA MARTHA")
-    db.registrar_parto("LARGA", fecha="2025-07-24", sexo_cria="Macho")  # 400 DEL, en el lote
+    db.registrar_parto("LARGA", fecha="2025-10-02", sexo_cria="Macho")  # 330 DEL
     db.registrar_animal("FRESCA", sexo="Hembra", fecha_nacimiento="2019-01-01", estado="ACTIVO", potrero="OLEGARIO II")
     db.registrar_parto("FRESCA", fecha="2026-07-29", sexo_cria="Macho")  # 30 DEL, fuera del lote
+    db.registrar_animal("SECADA", sexo="Hembra", fecha_nacimiento="2019-01-01", estado="ACTIVO",
+                        potrero="ORDENO SANTA MARTHA")
+    db.registrar_parto("SECADA", fecha="2026-05-01", sexo_cria="Macho")
+    db.registrar_secado("SECADA", fecha="2026-08-20")
     db.registrar_animal("A048", sexo="Hembra", fecha_nacimiento="2026-01-30", estado="ACTIVO")
     db.registrar_parto("A048", fecha="2026-07-29", sexo_cria="Macho")  # parto imposible (6 meses)
 
@@ -1459,7 +1463,8 @@ def test_ficha_telegram_seca_segun_lote_de_ordeno(db):
     assert "VACA SECA" in r_a015 and "Lactancia:</b> Seca" in r_a015
     r_larga = qe.responder("ficha LARGA")
     assert "VACA PARIDA" in r_larga and "Lactancia:</b> En ordeño" in r_larga
-    assert "VACA SECA" in qe.responder("ficha FRESCA")
+    assert "VACA PARIDA" in qe.responder("ficha FRESCA")
+    assert "VACA SECA" in qe.responder("ficha SECADA")
     r_a048 = qe.responder("ficha A048")
     assert "CRÍA HEMBRA" in r_a048 and "Vaca A048" not in r_a048
 

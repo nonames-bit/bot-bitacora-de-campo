@@ -108,8 +108,8 @@ def test_tratamientos_leche_y_carne(db):
     db.registrar_potrero(nombre="ORDENO SANTA MARTHA", codigo="P1")
     db.registrar_potrero(nombre="OLEGARIO II", codigo="P2")
     _a(db, "DEL", potrero="ORDENO SANTA MARTHA")
-    db.registrar_parto("DEL", fecha=_d(-400), sexo_cria="Macho")
-    _a(db, "SECA513", potrero="OLEGARIO II")  # fuera del lote de ordeño: ya está seca
+    db.registrar_parto("DEL", fecha=_d(-330), sexo_cria="Macho")
+    _a(db, "SECA513", potrero="OLEGARIO II")  # más de un año sin secado anotado: se supone seca
     db.registrar_parto("SECA513", fecha=_d(-513), sexo_cria="Macho")
     _a(db, "PAUSA", potrero="ORDENO SANTA MARTHA")
     db.registrar_parto("PAUSA", fecha=_d(-60), sexo_cria="Macho")
@@ -177,7 +177,7 @@ def test_secar_2_meses_antes_del_parto_y_una_fila_si_cumple_ambas(db):
     db.registrar_parto("P222", fecha=_d(-280), sexo_cria="Macho")
     db.registrar_diagnostico("P222", fecha=_d(-72), resultado="PREÑADA", dias_gestacion=150)
     _a(db, "AMBAS", potrero="ORDENO")
-    db.registrar_parto("AMBAS", fecha=_d(-400), sexo_cria="Macho")
+    db.registrar_parto("AMBAS", fecha=_d(-330), sexo_cria="Macho")
     db.registrar_diagnostico("AMBAS", fecha=_d(-80), resultado="PREÑADA", dias_gestacion=150)
     t = datos_tareas(db, HOY)
     secar = {f["tag"]: f for f in t["secar"]}

@@ -4770,6 +4770,11 @@ button.cap-atajo .svg-icon { margin: 0; }
 .pot-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pot-info b { font-size: 15px; overflow-wrap: anywhere; }
 .pot-info small { color: var(--texto-suave); font-size: 12.5px; }
+.pot-info .pot-grupos-linea { color: var(--texto); font-size: 12px; margin-top: 2px; }
+.pot-grupos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.pot-grupos .pot-grupo { cursor: pointer; font-size: 13px; padding: 6px 10px; }
+.pot-grupos .pot-grupo.act { background: var(--verde-marca); color: #fff; border-color: var(--verde-marca); }
+.pot-grupos-ayuda { display: block; color: var(--texto-suave); font-size: 12px; margin-bottom: 6px; }
 .pot-volver { padding: 10px 14px; cursor: pointer; margin-bottom: 4px; }
 .pot-resumen { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; margin: 8px 0 10px; font-size: 15px; }
 /* El conteo queda a la vista mientras se baja por la lista marcando. */
