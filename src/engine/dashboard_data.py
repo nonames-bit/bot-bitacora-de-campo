@@ -3218,7 +3218,17 @@ def calcular_estados_zootecnicos(f: dict) -> dict:
             if f_serv_d:
                 dias_gestacion = max(0, (hoy - f_serv_d).days)
             elif ult_diag_ciclo and ult_diag_ciclo.get("dias_gestacion"):
-                dias_gestacion = int(ult_diag_ciclo["dias_gestacion"])
+                # Sin servicio anotado: los días que dijo el palpador ese día
+                # más los transcurridos desde la palpación (no quedarse fijos).
+                f_diag_d = to_date_safe(ult_diag_ciclo.get("fecha"))
+                try:
+                    dias_gestacion = int(ult_diag_ciclo["dias_gestacion"])
+                except (TypeError, ValueError):
+                    dias_gestacion = None
+                if dias_gestacion is not None and f_diag_d:
+                    dias_gestacion += max(0, (hoy - f_diag_d).days)
+                    if not fep_iso:
+                        fep_iso = (hoy + timedelta(days=GESTACION_DIAS - dias_gestacion)).isoformat()
 
             meses_gest = round(dias_gestacion / 30.4, 1) if dias_gestacion is not None else None
             gest_txt = f" · {dias_gestacion} d gestación (~{meses_gest} m)" if dias_gestacion is not None else ""

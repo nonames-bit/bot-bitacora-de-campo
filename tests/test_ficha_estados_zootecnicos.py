@@ -67,6 +67,45 @@ def test_calcular_estados_zootecnicos_vaca_prenada():
     assert res["reproductivo"]["color"] == "verde"
 
 
+def test_prenada_sin_servicio_cuenta_dias_desde_la_palpacion():
+    """Sin servicio anotado: días del palpador + los que han pasado desde la palpación."""
+    hoy = date.today()
+    f_palp = hoy - timedelta(days=30)
+    f = {
+        "sexo": "Hembra",
+        "edad_dias": 2000,
+        "tag": "VACA_04",
+        "lactancia": None,
+        "ultimo_parto": {"fecha": (hoy - timedelta(days=400)).isoformat()},
+        "servicios": [],
+        "diagnosticos": [
+            {"fecha": f_palp.isoformat(), "resultado": "PREÑADA", "dias_gestacion": 90}
+        ],
+    }
+    er = calcular_estados_zootecnicos(f)["reproductivo"]
+    assert er["codigo"] == "PREÑADA"
+    assert er["dias_gestacion"] == 120
+    assert er["badge"] == "Preñada (120d)"
+    assert er["fep"] == (hoy + timedelta(days=283 - 120)).isoformat()
+
+
+def test_prenada_con_servicio_cuenta_desde_el_servicio():
+    hoy = date.today()
+    f = {
+        "sexo": "Hembra",
+        "edad_dias": 2000,
+        "tag": "VACA_05",
+        "lactancia": None,
+        "ultimo_parto": {"fecha": (hoy - timedelta(days=400)).isoformat()},
+        "servicios": [{"fecha": (hoy - timedelta(days=152)).isoformat()}],
+        "diagnosticos": [
+            {"fecha": (hoy - timedelta(days=100)).isoformat(), "resultado": "PREÑADA", "dias_gestacion": 50}
+        ],
+    }
+    er = calcular_estados_zootecnicos(f)["reproductivo"]
+    assert er["dias_gestacion"] == 152
+
+
 def test_calcular_estados_zootecnicos_cria_ternero():
     """Macho menor a 1 año: Cría (Ternero)."""
     f = {
