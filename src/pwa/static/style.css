@@ -5529,6 +5529,10 @@ button.cap-potrero-hint {
 }
 button.cap-potrero-hint:hover { background: var(--verde-marca-pastel); filter: brightness(0.97); }
 
+/* Traslado: nota bajo Potrero Origen cuando se llenó solo con el potrero
+   donde está hoy el animal. */
+.cap-origen-nota { margin: 4px 0 2px; font-size: 12.5px; font-weight: 400; color: var(--texto-suave); }
+
 /* Composición genética (Ficha): fila de raza que cabe en la ventana.
    Escritorio: raza · % · fracción · caneca en una línea.
    Celular: raza arriba, % y fracción abajo, caneca a la derecha (siempre visible). */
