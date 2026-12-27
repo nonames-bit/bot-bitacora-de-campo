@@ -354,11 +354,32 @@ def _prenada_en(ev: dict, fecha: date) -> Optional[tuple[date, str]]:
     return max(diags) if diags else None
 
 
+# La preñez se palpa desde el día ~35: si la palpación positiva es de los 35
+# días siguientes al secado, la vaca ya estaba preñada al secarla.
+DIAS_MIN_PRENEZ_PALPABLE = 35
+
+
+def _confirmada_despues(ev: dict, fecha: date) -> bool:
+    """¿Una palpación posterior al secado confirma que ya estaba preñada ese
+    día? (secado anotado con fecha atrasada). Un parto o pérdida entre los
+    dos cierra esa gestación."""
+    for f, res, dias in ev["diags"]:
+        if f <= fecha or res != "PREÑADA" or any(fecha < p <= f for p, _t in ev["partos"]):
+            continue
+        try:
+            dias_n = int(dias) if dias else DIAS_MIN_PRENEZ_PALPABLE
+        except (TypeError, ValueError):
+            dias_n = DIAS_MIN_PRENEZ_PALPABLE
+        if f - timedelta(days=dias_n) <= fecha:
+            return True
+    return False
+
+
 def revisar_secado(ev: dict, fecha: date, motivo: Optional[str]) -> list[tuple[str, str]]:
     if str(motivo or "").strip().upper() not in MOTIVOS_SECADO_PRENADA:
         return []
     ult = _prenada_en(ev, fecha)
-    if ult and ult[1] == "PREÑADA":
+    if (ult and ult[1] == "PREÑADA") or _confirmada_despues(ev, fecha):
         return []
     porque = (f"la última palpación ({_fc(ult[0])}) salió vacía" if ult
               else "no tiene palpación de preñez desde el último parto")

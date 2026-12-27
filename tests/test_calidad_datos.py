@@ -229,3 +229,24 @@ def test_alertas_extra_al_guardar(db):
     assert any("20 días después del parto" in a for a in avisos_al_guardar(db, "servicio", "V5", _d(0), {}, HOY))
     assert any("palpación" in a for a in avisos_al_guardar(db, "secado", "V5", _d(0), {"motivo": "Fin de lactancia"}, HOY))
     assert avisos_al_guardar(db, "secado", "V5", _d(0), {"motivo": "Mastitis"}, HOY) == []
+
+
+@pytest.mark.parametrize("dias_despues,gestacion,con_aviso", [
+    (6, 210, False),    # secada con fecha atrasada: ya estaba preñada
+    (6, None, False),   # sin días: palpable a los 6 días = ya estaba preñada
+    (90, 45, True),     # se preñó después del secado
+    (90, None, True),
+])
+def test_secado_con_palpacion_posterior(db, dias_despues, gestacion, con_aviso):
+    db.registrar_animal("SP", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2015-01-01")
+    db.registrar_diagnostico("SP", fecha=_d(-100 + dias_despues), resultado="PREÑADA", dias_gestacion=gestacion)
+    avisos = avisos_al_guardar(db, "secado", "SP", _d(-100), {"motivo": "Fin de lactancia"}, HOY)
+    assert any("palpación" in a for a in avisos) is con_aviso
+
+
+def test_secado_no_vale_la_prenez_de_despues_de_un_parto(db):
+    db.registrar_animal("SP2", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2015-01-01")
+    db.registrar_parto("SP2", fecha=_d(-90), sexo_cria="Macho")
+    db.registrar_diagnostico("SP2", fecha=_d(-10), resultado="PREÑADA", dias_gestacion=95)
+    avisos = avisos_al_guardar(db, "secado", "SP2", _d(-100), {"motivo": "Fin de lactancia"}, HOY)
+    assert any("palpación" in a for a in avisos)
