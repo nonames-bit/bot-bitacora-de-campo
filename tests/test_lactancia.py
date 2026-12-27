@@ -163,3 +163,18 @@ def test_estructura_hato_vp_vs_segun_lote(db):
     est = calcular_estructura_hato_sg(db, HOY)
     filas = {f["categoria"]: f["n"] for f in est["filas"]}
     assert filas.get("Vaca parida") == 1 and filas.get("Vaca seca") == 2
+
+
+def test_a_toda_leche_fuera_del_lote_no_es_seca(db):
+    """V075 (Jaime 2026-12-27): vaca con la cría, no se ordeña, en un potrero
+    que no es de ordeño. Marcada "A toda leche" sigue en lactancia, no seca."""
+    db.registrar_potrero(nombre="ORDENO SANTA MARTHA", codigo="P1")
+    db.registrar_potrero(nombre="OLEGARIO I", codigo="P2")
+    _vaca(db, "LOTE", "ORDENO SANTA MARTHA", parto=30)
+    _vaca(db, "V075", "OLEGARIO I", parto=162)
+    assert _estado(db, "V075")["estado"] == "SECA"
+    db.registrar_pausa_ordeno("V075", fecha_inicio=_d(-1), motivo="Con la cría")
+    e = _estado(db, "V075")
+    assert e["estado"] == "PAUSADA" and e["confirmado"] and "A toda leche" in e["motivo"]
+    db.registrar_secado("V075", fecha=_d(0))
+    assert _estado(db, "V075")["estado"] == "SECA"

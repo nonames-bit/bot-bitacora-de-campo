@@ -9,8 +9,9 @@ ese lote rota de potrero.
 
 Regla (vaca ACTIVA con parto):
 1. Secado registrado después del último parto -> SECA (confirmada).
-2. En un potrero de ordeño -> EN_ORDENO, o PAUSADA si tiene pausa abierta.
-3. Fuera de los potreros de ordeño -> SECA (estimada: "fuera del lote").
+2. Marcada "A toda leche" (pausa de ordeño abierta) -> PAUSADA, esté donde esté.
+3. En un potrero de ordeño -> EN_ORDENO.
+4. Fuera de los potreros de ordeño -> SECA (estimada: "fuera del lote").
 Si no se conoce ningún potrero de ordeño, se usa la regla vieja por DEL.
 
 Potrero de ordeño = marcado a mano en la PWA (potreros.ordeno 1/0) o, si no
@@ -131,6 +132,12 @@ def estados_lactancia(db, hoy: Optional[date] = None) -> dict[int, dict]:
         if v["secado"]:
             e.update(estado="SECA", confirmado=True, fecha_secado=v["secado"].isoformat(),
                      motivo=f"Secada el {v['secado'].isoformat()}")
+        elif v["pausa_desde"]:
+            # "A toda leche" (pausa abierta) es una marca a mano de esa vaca:
+            # sigue en lactancia aunque el lote no esté en un potrero de ordeño
+            # (Jaime 2026-12-27: vacas de baja producción con la cría, V075).
+            e.update(estado="PAUSADA", confirmado=True, pausa_desde=v["pausa_desde"],
+                     motivo=f"A toda leche desde {str(v['pausa_desde'])[:10]}")
         else:
             if hay_lote:
                 p = pots.get(v["pid"])

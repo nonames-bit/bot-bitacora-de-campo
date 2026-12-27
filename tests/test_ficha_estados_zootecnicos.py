@@ -100,3 +100,48 @@ if __name__ == "__main__":
     test_calcular_estados_zootecnicos_cria_ternero()
     test_calcular_estados_zootecnicos_toro_reproductor()
     print("ALL TESTS PASSED SUCCESSFULLY!")
+
+
+def _vaca_seca(lactancia):
+    return {
+        "sexo": "Hembra", "edad_dias": 1390, "tag": "V075", "potrero": "OLEGARIO I",
+        "lactancia": lactancia,
+        "ultimo_parto": {"fecha": (date.today() - timedelta(days=162)).isoformat()},
+        "servicios": [], "diagnosticos": [],
+    }
+
+
+def test_seca_calculada_sin_secado_lo_dice():
+    """Sin secado anotado, 'Seca' es una suposición (fuera del lote de ordeño):
+    la ficha no debe afirmar 'Vaca Seca' como si alguien la hubiera secado."""
+    res = calcular_estados_zootecnicos(_vaca_seca(
+        {"del_dias": 162, "estado": "Seca", "estado_confirmado": False, "motivo": "Fuera del lote de ordeño"}))
+    fis = res["fisiologico"]
+    assert fis["codigo"] == "VACA_SECA"
+    assert fis["badge"] == "Seca (calculado)"
+    assert "OLEGARIO I" in fis["detalle"] and "Lote de ordeño" in fis["detalle"]
+
+
+def test_seca_con_secado_anotado():
+    res = calcular_estados_zootecnicos(_vaca_seca(
+        {"del_dias": 162, "estado": "Seca", "estado_confirmado": True, "fecha_secado": "2026-12-01"}))
+    assert res["fisiologico"]["badge"] == "Vaca Seca"
+    assert "2026-12-01" in res["fisiologico"]["detalle"]
+
+
+
+def test_seca_calculada_con_cria_sugiere_a_toda_leche():
+    f = _vaca_seca({"del_dias": 162, "estado": "Seca", "estado_confirmado": False,
+                    "motivo": "Fuera del lote de ordeño"})
+    f["acciones_manga"] = {"secar": True, "destete": {"vaca": "V075", "cria": "V075-3"}}
+    fis = calcular_estados_zootecnicos(f)["fisiologico"]
+    assert fis["badge"] == "Seca (calculado)"
+    assert "V075-3" in fis["detalle"] and "A toda leche" in fis["detalle"]
+
+
+def test_vaca_a_toda_leche():
+    f = _vaca_seca({"del_dias": 162, "estado": "En ordeño", "estado_confirmado": True, "en_pausa": True,
+                    "pausa_fecha_inicio": "2026-12-27", "pausa_motivo": "Con la cría"})
+    fis = calcular_estados_zootecnicos(f)["fisiologico"]
+    assert fis["badge"] == "A toda leche"
+    assert "2026-12-27" in fis["detalle"]
