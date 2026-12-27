@@ -18,7 +18,8 @@
       inp.type = "file";
       inp.id = "input-foto-animal-directo";
       inp.accept = "image/*";
-      if (camaraDirectaOk()) inp.setAttribute("capture", "environment");
+      // Sin "capture": el celular deja escoger entre tomar la foto o
+      // elegirla de la galería (Jaime, 2026-12-27). Con "capture" solo abría la cámara.
       inp.style.display = "none";
       document.body.appendChild(inp);
     }
