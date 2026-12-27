@@ -2284,6 +2284,50 @@ def descripcion_corta_animal(color, raza, notas, maximo: int = 90) -> str:
     return texto
 
 
+# Resumen por potrero (Jaime 2026-12-27): ver de un vistazo si una vaca está
+# mal clasificada. Horra = vaca que ya parió, sin cría al pie y que no se
+# ordeña (preñada o no); nunca una novilla. Cada animal va en un solo grupo.
+GRUPOS_POTRERO = [  # (clave, plural, singular)
+    ("leche", "Dando leche", "Dando leche"),
+    ("cria", "Con cría (a toda leche)", "Con cría (a toda leche)"),
+    ("seca_cria", "Secas con cría al pie", "Seca con cría al pie"),
+    ("horra", "Horras", "Horra"),
+    ("novilla", "Novillas", "Novilla"),
+    ("cria_animal", "Crías", "Cría"),
+    ("macho", "Machos y toros", "Macho"),
+    ("otro", "Otros", "Otro"),
+]
+
+
+def _madres_con_cria_al_pie(db: Database, hoy: date) -> set:
+    """ids de vacas con una cría ACTIVA sin destete y de menos de 2 años."""
+    lim = (hoy - timedelta(days=730)).isoformat()
+    return {r["madre_id"] for r in db.query(
+        "SELECT DISTINCT a.madre_id FROM animales a WHERE a.estado = 'ACTIVO' AND a.madre_id IS NOT NULL "
+        "AND a.id_animal NOT IN (SELECT animal_id FROM destetes) "
+        "AND (a.fecha_nacimiento IS NULL OR a.fecha_nacimiento >= ?)", (lim,))}
+
+
+def grupo_potrero(cat_sg: str, aid: int, estados_lac: dict, madres_cria: set) -> str:
+    """Grupo del resumen por potrero para un animal ACTIVO."""
+    e = estados_lac.get(aid)
+    if e:  # vaca con parto válido
+        if e["estado"] == "EN_ORDENO":
+            return "leche"
+        if e["estado"] == "PAUSADA":
+            return "cria"
+        return "seca_cria" if aid in madres_cria else "horra"
+    if cat_sg in ("VP", "VS"):
+        return "horra"
+    if cat_sg in ("NV", "HL"):
+        return "novilla"
+    if cat_sg in ("CH", "CM"):
+        return "cria_animal"
+    if cat_sg in ("TR", "ML", "MC"):
+        return "macho"
+    return "otro"
+
+
 def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
     """Todos los potreros con animales ACTIVOS y la lista de cada uno, en una
     sola respuesta. Es la pantalla "Potreros" del operario: la descarga una vez
@@ -2324,6 +2368,14 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
         return [{"vista": v, "foto": f"/media/mini/{_ruta_relativa_media(por_lado[v])}"}
                 for v in db.VISTAS_FOTO if por_lado.get(v)]
 
+    hoy_d = hoy or date.today()
+    try:
+        estados_lac = _estados_lactancia(db, hoy_d)
+        madres_cria = _madres_con_cria_al_pie(db, hoy_d)
+    except Exception:
+        logger.error("grupos de potrero fallo", exc_info=True)
+        estados_lac, madres_cria = {}, set()
+
     potreros = []
     for f in filas:
         pid = f["pot_actual"]
@@ -2340,7 +2392,8 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
                 {"tag": a["tag"], "nombre": a["nombre"], "sexo": a["sexo"], "edad": a["edad"],
                  "categoria": a["categoria_sg"], "categoria_desc": a["categoria_desc"],
                  "foto": _mini(a["tag"]), "vistas": _vistas(a["tag"]),
-                 "desc": a.get("descripcion") or ""}
+                 "desc": a.get("descripcion") or "",
+                 "grupo": grupo_potrero(a["categoria_sg"], a["id_animal"], estados_lac, madres_cria)}
                 for a in res["animales"]
             ],
         })
@@ -2349,6 +2402,7 @@ def listado_potreros(db: Database, hoy: Optional[date] = None) -> dict:
         "ok": True,
         "fecha": (hoy or date.today()).isoformat(),
         "total_animales": sum(p["total"] for p in potreros),
+        "grupos": [{"clave": k, "nombre": n, "uno": u} for k, n, u in GRUPOS_POTRERO],
         "potreros": potreros,
     }
 
@@ -2637,28 +2691,20 @@ def animales_por_grupo_inventario(
     }
 
 
-def _lotes_ordeno(db: Database) -> list[dict]:
-    """Potreros con vacas paridas y si cuentan como lote de ordeño (para
-    revisarlo y corregirlo en la vista Leche). Ver engine/lactancia.py."""
+def _vacas_ordeno_revisar(db: Database) -> list[dict]:
+    """Vacas que la app cuenta en ordeño o a toda leche, para revisarlas en
+    Leche y anotar "Ya está seca" / "A toda leche" a las que no se ordeñan.
+    El estado ya no depende del potrero (engine/lactancia.py)."""
     try:
         try:
-            from .lactancia import estados_lactancia, potreros_ordeno
+            from .control_lechero import vacas_para_control
         except ImportError:  # ejecución directa
-            from src.engine.lactancia import estados_lactancia, potreros_ordeno  # type: ignore
-        pots = potreros_ordeno(db)
-        estados = estados_lactancia(db)
-        vacas_por_pot: dict[Any, int] = {}
-        for r in db.query(f"WITH {ULT_TRASLADO_CTE} SELECT a.id_animal, {POTRERO_ACTUAL_EXPR} pid FROM animales a "
-                          "LEFT JOIN ult_traslado ut ON ut.animal_id = a.id_animal AND ut.rn = 1 "
-                          "WHERE a.estado = 'ACTIVO'"):
-            if r["id_animal"] in estados and r["pid"] is not None:
-                vacas_por_pot[r["pid"]] = vacas_por_pot.get(r["pid"], 0) + 1
-        out = [{"id": pid, **p, "vacas_paridas": vacas_por_pot.get(pid, 0)}
-               for pid, p in pots.items() if vacas_por_pot.get(pid) or p["modo"] == "manual"]
-        out.sort(key=lambda x: (not x["ordeno"], x["nombre"]))
-        return out
+            from src.engine.control_lechero import vacas_para_control  # type: ignore
+        vacas = vacas_para_control(db)
+        vacas.sort(key=lambda v: (v["pausada"], -(v["del_dias"] or 0)))
+        return vacas
     except Exception:
-        logger.error("lotes_ordeno fallo", exc_info=True)
+        logger.error("vacas_ordeno_revisar fallo", exc_info=True)
         return []
 
 
@@ -2874,7 +2920,7 @@ def datos_leche(db: Database) -> dict:
         "serie_tanque": serie,
         "resumen": resumen,
         "resumen_ordeno": resumen_ordeno,
-        "lotes_ordeno": _lotes_ordeno(db),
+        "ordeno_revisar": _vacas_ordeno_revisar(db),
         "control_lechero": _control_lechero(db),
         "tareas": datos_lista_trabajo(db),
         "controles": controles_modernos,
@@ -3097,19 +3143,12 @@ def calcular_estados_zootecnicos(f: dict) -> dict:
                     badge_fisio = "Vaca Seca"
                     detalle_fisio = f"Secada el {f_sec}"
                 else:
-                    # Sin secado anotado: la app lo SUPONE (fuera del lote de
-                    # ordeño o muchos días en leche). Decirlo, no afirmarlo.
+                    # Sin secado anotado y muchos días de parida: la app lo
+                    # SUPONE (engine/lactancia.py). Decirlo, no afirmarlo.
                     titulo_fisio = "Seca (calculado, sin secado anotado)"
                     badge_fisio = "Seca (calculado)"
-                    motivo = str(lactancia.get("motivo") or "")
-                    pot = f.get("potrero")
-                    if motivo.startswith("Fuera del lote") and pot:
-                        detalle_fisio = (f"No tiene secado anotado. Sale seca porque está en {pot}, "
-                                         "que no está marcado como potrero de ordeño (Leche → Lote de ordeño).")
-                    elif motivo:
-                        detalle_fisio = f"No tiene secado anotado. {motivo}."
-                    else:
-                        detalle_fisio = "No tiene secado anotado."
+                    detalle_fisio = (f"Lleva {del_dias} días de parida sin secado anotado: se supone seca."
+                                     if del_dias is not None else "No tiene secado anotado.")
                     cria = _cria_al_pie(f)
                     if cria:
                         detalle_fisio += (f" Tiene su cría {cria} sin destetar: si está con ella y no se ordeña, "

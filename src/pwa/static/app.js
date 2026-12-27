@@ -3334,37 +3334,56 @@
     return svg;
   }
 
-  // Lote de ordeño: define qué vacas se cuentan en ordeño (Secar, ficha,
-  // litros/vaca). Se detecta solo donde están las recién paridas; aquí se
-  // corrige tocando el potrero (Automático → Sí → No).
-  var LOTE_MODO = { manual: "fijado a mano", nombre: "por el nombre", auto: "hay recién paridas", no: "" };
-  function renderLotesOrdeno(lotes) {
-    if (!lotes || !lotes.length) return "";
-    var h = "<div class='card'><h4 style='margin:0 0 6px;'>" + icon("milk", 16) + "Lote de ordeño</h4>"
-      + "<p class='aviso' style='margin:0 0 8px;'>Solo las vacas de los potreros marcados cuentan como <b>en ordeño</b> "
-      + "(lista Secar, ficha y litros/vaca). Las demás paridas se toman como secas. Toque un potrero para corregirlo.</p>"
-      + "<div class='gen-filtros'>";
-    lotes.forEach(function (p) {
-      h += "<button type='button' class='chip btn-lote-ordeno" + (p.ordeno ? " act" : "") + "' data-pid='" + esc(p.id)
-        + "' data-modo='" + esc(p.modo) + "' data-ordeno='" + (p.ordeno ? 1 : 0) + "' title='" + esc(LOTE_MODO[p.modo] || "") + "'>"
-        + (p.ordeno ? icon("milk", 12) : "") + esc(p.nombre) + " · " + esc(p.vacas_paridas) + " paridas"
-        + (p.modo === "manual" ? " " + icon("pin", 12) : "") + "</button>";
+  // Vacas en ordeño según lo anotado (engine/lactancia.py): una vaca parida
+  // sigue en ordeño hasta que se anote Secado; moverla de potrero no la seca
+  // (Jaime 2026-12-27). Aquí se corrigen las que ya no se ordeñan.
+  function renderOrdenoRevisar(vacas) {
+    if (!vacas || !vacas.length) return "";
+    var enOrd = vacas.filter(function (v) { return !v.pausada; }).length;
+    var h = "<div class='card'><details><summary style='cursor:pointer;'><b>" + icon("milk", 16) + "Vacas en ordeño (" + enOrd + ")"
+      + (vacas.length > enOrd ? " · a toda leche (" + (vacas.length - enOrd) + ")" : "") + "</b> · revisar</summary>"
+      + "<p class='aviso' style='margin:8px 0;'>Una vaca parida cuenta <b>en ordeño</b> hasta que se anote el secado. Moverla de potrero no la cambia. "
+      + "Si alguna ya no se ordeña, toque <b>Ya está seca</b> o <b>A toda leche</b> (con la cría).</p>";
+    vacas.forEach(function (v) {
+      h += "<div class='fila-ordeno' style='display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 0; border-top:1px solid var(--borde);'>"
+        + "<a href='#' data-ficha='" + esc(v.tag) + "' class='link-ficha-ordeno' style='font-weight:700; min-width:64px;'>" + esc(v.tag) + "</a>"
+        + "<span style='flex:1; min-width:140px; font-size:13px; color:var(--texto-suave);'>" + esc(v.potrero) + " · " + esc(v.del_dias) + " DEL"
+        + (v.ultimo_control ? " · último control " + esc(fechaCorta(v.ultimo_control)) : "") + "</span>";
+      if (v.pausada) {
+        h += "<span class='chip verde'>A toda leche</span>";
+      } else {
+        h += "<button type='button' class='chip btn-ordeno-rev' data-tipo='seca' data-tag='" + esc(v.tag) + "'>Ya está seca</button>"
+          + "<button type='button' class='chip btn-ordeno-rev' data-tipo='toda' data-tag='" + esc(v.tag) + "'>A toda leche</button>";
+      }
+      h += "</div>";
     });
-    return h + "</div><small>" + icon("pin", 12) + "= fijado a mano. Toque: automático → sí es ordeño → no es ordeño.</small></div>";
+    return h + "</details></div>";
   }
-  function bindLotesOrdeno() {
-    qa(".btn-lote-ordeno").forEach(function (b) {
+  function bindOrdenoRevisar() {
+    qa(".link-ficha-ordeno").forEach(function (a) {
+      a.addEventListener("click", function (e) { e.preventDefault(); abrirFichaDesdeTag(a.getAttribute("data-ficha"), "leche"); });
+    });
+    qa(".btn-ordeno-rev").forEach(function (b) {
       b.addEventListener("click", function () {
-        var modo = b.getAttribute("data-modo"), ordeno = b.getAttribute("data-ordeno") === "1";
-        // Ciclo: automático -> fijo sí -> fijo no -> automático
-        var valor = modo !== "manual" ? true : (ordeno ? false : null);
+        var tag = b.getAttribute("data-tag"), tipo = b.getAttribute("data-tipo");
+        var fila = b.closest(".fila-ordeno");
+        var listo = function (txt) {
+          if (fila) fila.querySelectorAll(".btn-ordeno-rev").forEach(function (x) { x.remove(); });
+          if (fila) fila.insertAdjacentHTML("beforeend", "<span class='chip " + (tipo === "seca" ? "ambar" : "verde") + "'>" + txt + "</span>");
+          mostrarToast(tag + ": " + txt, "verde");
+        };
         b.disabled = true;
-        fetch("/api/potrero/" + b.getAttribute("data-pid") + "/ordeno", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valor: valor })
-        }).then(function (r) { return r.json(); }).then(function (res) {
-          if (!res.ok) { alert(res.error || "No se pudo guardar."); b.disabled = false; return; }
-          cargar(true);
-        }).catch(function () { alert("Sin conexión."); b.disabled = false; });
+        if (tipo === "seca") {
+          if (!confirm("¿Anotar a " + tag + " como seca desde hoy?")) { b.disabled = false; return; }
+          enviarEventoLt("secado", { animal_tag: tag, motivo: "Confirmada seca desde Leche" }).then(function () { listo("Seca"); });
+        } else {
+          fetch("/api/animal/" + encodeURIComponent(tag) + "/pausa-ordeno", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: "Con la cría" })
+          }).then(function (r) { return r.json(); }).then(function (res) {
+            if (!res.ok) { alert(res.error || "No se pudo guardar."); b.disabled = false; return; }
+            listo("A toda leche");
+          }).catch(function () { alert("Sin conexión."); b.disabled = false; });
+        }
       });
     });
   }
@@ -3476,7 +3495,7 @@
       + "</div>"
       + "</div>" + erroresHtml(d);
     h += marcaPestana("hoy") + renderListaTrabajo(d.tareas, ltClaves("leche"), "Lista de trabajo · Leche");
-    h += renderLotesOrdeno(d.lotes_ordeno);
+    h += renderOrdenoRevisar(d.ordeno_revisar);
     h += renderControlLechero(d.control_lechero);
     if (d.tareas && d.tareas.conteos && !d.tareas.conteos.secar && d.tareas.conteos.chequeo) {
       h += "<p class='aviso'>" + icon("alertTriangle", 14) + "Las preñeces no están al día (" + esc(d.tareas.conteos.chequeo) + " vacas sin dato reciente): haz el <b>chequeo del hato</b> en Reproducción para que aparezcan las vacas a secar.</p>";
@@ -3626,7 +3645,7 @@
 
   function bindLeche() {
     bindListaTrabajo();
-    bindLotesOrdeno();
+    bindOrdenoRevisar();
     bindControlLechero();
     var btnIa = document.getElementById("btn-ir-captura-leche");
     if (btnIa) {
@@ -13554,6 +13573,26 @@
   var _potSoloFaltan = false;
   var _potConteos = null; // historial de /api/potreros/conteos (null = sin cargar)
   var _potVolverTag = null; // animal cuya ficha se abrió desde el conteo
+  var _potGrupoSel = null; // grupo del resumen tocado (null = todos)
+
+  // Resumen por potrero (Jaime 2026-12-27): dando leche, con cría, horras...
+  // para ver de un vistazo si una vaca está mal clasificada.
+  var _POT_GRUPOS_VACA = { leche: 1, cria: 1, seca_cria: 1, horra: 1 };
+  function _potNombreGrupo(clave, uno) {
+    var g = ((_potListado && _potListado.grupos) || []).filter(function (x) { return x.clave === clave; })[0];
+    return g ? (uno ? (g.uno || g.nombre) : g.nombre) : "";
+  }
+  function _potConteoGrupos(p) {
+    var n = {};
+    p.animales.forEach(function (a) { if (a.grupo) n[a.grupo] = (n[a.grupo] || 0) + 1; });
+    return ((_potListado && _potListado.grupos) || []).filter(function (g) { return n[g.clave]; })
+      .map(function (g) { return { clave: g.clave, nombre: n[g.clave] === 1 ? (g.uno || g.nombre) : g.nombre, n: n[g.clave] }; });
+  }
+  function _potOcultoPorFiltros(el, texto) {
+    return (texto && el.getAttribute("data-busca").indexOf(texto) === -1)
+      || (_potSoloFaltan && el.classList.contains("visto"))
+      || (_potGrupoSel && el.getAttribute("data-grupo") !== _potGrupoSel);
+  }
 
   function _potEsOperario() {
     return ((window.__usuarioActual && window.__usuarioActual.rol) || "").toUpperCase() === "TRABAJADOR";
@@ -13607,7 +13646,12 @@
           : "<span class='chip ambar'>" + vistos + " de " + p.total + "</span>";
       h += "<button type='button' class='card pot-item' data-pot='" + esc(p.id) + "'>"
         + "<span class='pot-ico'>" + icon("grass", 20) + "</span>"
-        + "<span class='pot-info'><b>" + esc(p.nombre) + "</b><small>" + p.total + (p.total === 1 ? " animal" : " animales") + "</small></span>"
+        + "<span class='pot-info'><b>" + esc(p.nombre) + "</b><small>" + p.total + (p.total === 1 ? " animal" : " animales") + "</small>"
+        + (function () {
+          var gs = _potConteoGrupos(p).filter(function (g) { return _POT_GRUPOS_VACA[g.clave]; });
+          return gs.length ? "<small class='pot-grupos-linea'>" + gs.map(function (g) { return g.n + " " + esc(g.nombre.toLowerCase()); }).join(" · ") + "</small>" : "";
+        })()
+        + "</span>"
         + estado + "</button>";
     });
     h += "</div>";
@@ -13726,6 +13770,16 @@
         ? icon("checkCircle", 18) + "<b>Están todos: " + p.total + " de " + p.total + ".</b>"
         : "<b>Vistos " + vistos + " de " + p.total + "</b><span>Faltan " + faltan + "</span>")
       + "</div>"
+      + (function () {
+        var gs = _potConteoGrupos(p);
+        if (!gs.length) return "";
+        return "<div class='pot-grupos' role='group' aria-label='Resumen del potrero'>"
+          + gs.map(function (g) {
+            return "<button type='button' class='chip pot-grupo" + (_potGrupoSel === g.clave ? " act" : "") + "' data-grupo='" + esc(g.clave) + "'>"
+              + "<b>" + g.n + "</b> " + esc(g.nombre) + "</button>";
+          }).join("")
+          + "</div>" + (_potGrupoSel ? "<small class='pot-grupos-ayuda'>Mostrando solo: " + esc(_potNombreGrupo(_potGrupoSel)) + ". Tóquelo otra vez para ver todos.</small>" : "");
+      })()
       + "<div class='pot-herramientas'>"
       + "<input type='search' id='pot-buscar' placeholder='Buscar número o nombre' aria-label='Buscar animal' autocomplete='off'>"
       + "<label class='pot-filtro'><input type='checkbox' id='pot-solo-faltan'" + (_potSoloFaltan ? " checked" : "") + "> Solo los que faltan</label>"
@@ -13734,13 +13788,14 @@
     p.animales.forEach(function (a) {
       var visto = !!m[a.tag];
       var nombre = a.nombre && a.nombre !== "—" ? a.nombre : "";
-      h += "<label class='pot-animal" + (visto ? " visto" : "") + "' data-tag='" + esc(a.tag) + "' data-busca='"
-        + esc((a.tag + " " + nombre + " " + (a.desc || "")).toLowerCase()) + "'" + (_potSoloFaltan && visto ? " hidden" : "") + ">"
+      var ocultoG = _potGrupoSel && a.grupo !== _potGrupoSel;
+      h += "<label class='pot-animal" + (visto ? " visto" : "") + "' data-tag='" + esc(a.tag) + "' data-grupo='" + esc(a.grupo || "") + "' data-busca='"
+        + esc((a.tag + " " + nombre + " " + (a.desc || "")).toLowerCase()) + "'" + ((_potSoloFaltan && visto) || ocultoG ? " hidden" : "") + ">"
         + "<input type='checkbox' data-tag='" + esc(a.tag) + "'" + (visto ? " checked" : "") + ">"
         + _potHtmlFoto(a)
         + "<span class='pot-nombre'><span class='pot-cab'><span class='pot-tag'>" + esc(a.tag) + "</span>"
         + (nombre ? "<span class='pot-nom'>" + esc(nombre) + "</span>" : "") + "</span>"
-        + "<small>" + esc(_potCategoriaCorta(a)) + (a.edad && a.edad !== "S/D" ? " · <span class='pot-edad'>" + esc(a.edad) + "</span>" : "") + "</small>"
+        + "<small>" + esc(_POT_GRUPOS_VACA[a.grupo] ? _potNombreGrupo(a.grupo, true) : _potCategoriaCorta(a)) + (a.edad && a.edad !== "S/D" ? " · <span class='pot-edad'>" + esc(a.edad) + "</span>" : "") + "</small>"
         + (a.desc ? "<small class='pot-desc'>" + esc(a.desc) + "</small>" : "") + "</span>"
         + "<button type='button' class='pot-ver-ficha' data-tag='" + esc(a.tag) + "' aria-label='Ver ficha de " + esc(a.tag) + "'>"
         + icon("eye", 16) + "<span>Ficha</span></button>"
@@ -13758,6 +13813,7 @@
       b.addEventListener("click", function () {
         _potSel = b.getAttribute("data-pot");
         _potSoloFaltan = false;
+        _potGrupoSel = null;
         _potRepintar();
         window.scrollTo(0, 0);
       });
@@ -13787,9 +13843,14 @@
     if (buscar) buscar.addEventListener("input", function () {
       var t = buscar.value.trim().toLowerCase();
       qa(".pot-animal", vista).forEach(function (el) {
-        var oculto = (t && el.getAttribute("data-busca").indexOf(t) === -1)
-          || (_potSoloFaltan && el.classList.contains("visto"));
-        el.hidden = !!oculto;
+        el.hidden = !!_potOcultoPorFiltros(el, t);
+      });
+    });
+    qa(".pot-grupo", vista).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var g = b.getAttribute("data-grupo");
+        _potGrupoSel = _potGrupoSel === g ? null : g;
+        _potRepintar(true);
       });
     });
     // Ver la ficha (color, foto) cuando el número no se lee bien, y volver al

@@ -1,24 +1,16 @@
 """Estado de lactancia de cada vaca: una sola regla para toda la app.
 
-Antes cada pantalla adivinaba por días en leche (DEL) con umbrales distintos
-(ficha: >= 300 "Seca"; lista Secar: 305-600 "secar"; recibo: < 300 "en
-ordeño"), así que una misma vaca salía seca en su ficha y para secar en la
-lista. Como casi no se registran secados, la señal más fiable es el lote:
-en la finca solo se ordeña en los potreros donde está el lote de ordeño, y
-ese lote rota de potrero.
+Antes cada pantalla adivinaba por días en leche (DEL) con umbrales distintos.
+Luego se usó el potrero (lote de ordeño), pero así mover una vaca de potrero
+le cambiaba el estado a seca, y Jaime no lo quiere (2026-12-27): el estado
+cambia solo con lo que se anota.
 
 Regla (vaca ACTIVA con parto):
 1. Secado registrado después del último parto -> SECA (confirmada).
-2. Marcada "A toda leche" (pausa de ordeño abierta) -> PAUSADA, esté donde esté.
-3. En un potrero de ordeño -> EN_ORDENO.
-4. Fuera de los potreros de ordeño -> SECA (estimada: "fuera del lote").
-Si no se conoce ningún potrero de ordeño, se usa la regla vieja por DEL.
-
-Potrero de ordeño = marcado a mano en la PWA (potreros.ordeno 1/0) o, si no
-está marcado, su nombre dice ORDEÑO/ORDENO o hoy tiene al menos
-MIN_RECIEN_PARIDAS vacas recién paridas (<= DEL_RECIEN_PARIDA días, sin
-secado): donde están las recién paridas es donde está el lote de ordeño,
-aunque rote.
+2. Marcada "A toda leche" (pausa de ordeño abierta) -> PAUSADA.
+3. Sin secado y menos de DEL_FIN_LACTANCIA días en leche -> EN_ORDENO.
+4. Sin secado y DEL_FIN_LACTANCIA días o más -> SECA (calculado).
+El potrero no cuenta. ``potreros_ordeno`` queda solo como dato informativo.
 """
 from __future__ import annotations
 
@@ -38,7 +30,8 @@ except ImportError:  # ejecución directa
 EDAD_MIN_PARTO_DIAS = 450
 DEL_RECIEN_PARIDA = 150
 MIN_RECIEN_PARIDAS = 2
-DEL_FIN_LACTANCIA = 300  # solo para la regla vieja (sin potreros de ordeño conocidos)
+DEL_FIN_LACTANCIA = 365  # sin secado anotado, desde un año de parida se supone seca
+# (de 305 a 364 días sale en "Secar" como lactancia larga para que la anoten)
 _RE_NOMBRE_ORDENO = re.compile(r"ORDE[NÑ]O", re.IGNORECASE)
 _RE_NO_AUTO = re.compile(r"PARITORIO|PREPARTO|MATERNIDAD", re.IGNORECASE)
 
@@ -120,8 +113,6 @@ def estados_lactancia(db, hoy: Optional[date] = None) -> dict[int, dict]:
     para cada vaca ACTIVA con parto registrado."""
     hoy = hoy or date.today()
     vacas = _vacas(db)
-    pots = potreros_ordeno(db, hoy, vacas)
-    hay_lote = any(p["ordeno"] for p in pots.values())
     out: dict[int, dict] = {}
     for v in vacas:
         if not v["parto"]:
@@ -139,17 +130,13 @@ def estados_lactancia(db, hoy: Optional[date] = None) -> dict[int, dict]:
             e.update(estado="PAUSADA", confirmado=True, pausa_desde=v["pausa_desde"],
                      motivo=f"A toda leche desde {str(v['pausa_desde'])[:10]}")
         else:
-            if hay_lote:
-                p = pots.get(v["pid"])
-                ordena = bool(p and p["ordeno"])
-                motivo = f"En lote de ordeño ({p['nombre']})" if ordena else "Fuera del lote de ordeño"
-            else:
-                ordena = del_d < DEL_FIN_LACTANCIA
-                motivo = f"Estimado por {del_d} días en leche"
-            if ordena and v["pausa_desde"]:
-                e.update(estado="PAUSADA", pausa_desde=v["pausa_desde"], motivo=motivo)
-            else:
-                e.update(estado="EN_ORDENO" if ordena else "SECA", motivo=motivo)
+            # Sin secado anotado: sigue en ordeño hasta que alguien la seque.
+            # Moverla de potrero NO la seca (Jaime 2026-12-27). Solo después de
+            # DEL_FIN_LACTANCIA días sin secado se supone seca (calculado).
+            ordena = del_d < DEL_FIN_LACTANCIA
+            motivo = (f"Sin secado anotado · {del_d} días en leche" if ordena
+                      else f"{del_d} días en leche sin secado anotado")
+            e.update(estado="EN_ORDENO" if ordena else "SECA", motivo=motivo)
         out[v["id"]] = e
     return out
 

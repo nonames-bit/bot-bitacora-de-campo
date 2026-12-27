@@ -10,6 +10,26 @@
   var _potSoloFaltan = false;
   var _potConteos = null; // historial de /api/potreros/conteos (null = sin cargar)
   var _potVolverTag = null; // animal cuya ficha se abrió desde el conteo
+  var _potGrupoSel = null; // grupo del resumen tocado (null = todos)
+
+  // Resumen por potrero (Jaime 2026-12-27): dando leche, con cría, horras...
+  // para ver de un vistazo si una vaca está mal clasificada.
+  var _POT_GRUPOS_VACA = { leche: 1, cria: 1, seca_cria: 1, horra: 1 };
+  function _potNombreGrupo(clave, uno) {
+    var g = ((_potListado && _potListado.grupos) || []).filter(function (x) { return x.clave === clave; })[0];
+    return g ? (uno ? (g.uno || g.nombre) : g.nombre) : "";
+  }
+  function _potConteoGrupos(p) {
+    var n = {};
+    p.animales.forEach(function (a) { if (a.grupo) n[a.grupo] = (n[a.grupo] || 0) + 1; });
+    return ((_potListado && _potListado.grupos) || []).filter(function (g) { return n[g.clave]; })
+      .map(function (g) { return { clave: g.clave, nombre: n[g.clave] === 1 ? (g.uno || g.nombre) : g.nombre, n: n[g.clave] }; });
+  }
+  function _potOcultoPorFiltros(el, texto) {
+    return (texto && el.getAttribute("data-busca").indexOf(texto) === -1)
+      || (_potSoloFaltan && el.classList.contains("visto"))
+      || (_potGrupoSel && el.getAttribute("data-grupo") !== _potGrupoSel);
+  }
 
   function _potEsOperario() {
     return ((window.__usuarioActual && window.__usuarioActual.rol) || "").toUpperCase() === "TRABAJADOR";
@@ -63,7 +83,12 @@
           : "<span class='chip ambar'>" + vistos + " de " + p.total + "</span>";
       h += "<button type='button' class='card pot-item' data-pot='" + esc(p.id) + "'>"
         + "<span class='pot-ico'>" + icon("grass", 20) + "</span>"
-        + "<span class='pot-info'><b>" + esc(p.nombre) + "</b><small>" + p.total + (p.total === 1 ? " animal" : " animales") + "</small></span>"
+        + "<span class='pot-info'><b>" + esc(p.nombre) + "</b><small>" + p.total + (p.total === 1 ? " animal" : " animales") + "</small>"
+        + (function () {
+          var gs = _potConteoGrupos(p).filter(function (g) { return _POT_GRUPOS_VACA[g.clave]; });
+          return gs.length ? "<small class='pot-grupos-linea'>" + gs.map(function (g) { return g.n + " " + esc(g.nombre.toLowerCase()); }).join(" · ") + "</small>" : "";
+        })()
+        + "</span>"
         + estado + "</button>";
     });
     h += "</div>";
@@ -182,6 +207,16 @@
         ? icon("checkCircle", 18) + "<b>Están todos: " + p.total + " de " + p.total + ".</b>"
         : "<b>Vistos " + vistos + " de " + p.total + "</b><span>Faltan " + faltan + "</span>")
       + "</div>"
+      + (function () {
+        var gs = _potConteoGrupos(p);
+        if (!gs.length) return "";
+        return "<div class='pot-grupos' role='group' aria-label='Resumen del potrero'>"
+          + gs.map(function (g) {
+            return "<button type='button' class='chip pot-grupo" + (_potGrupoSel === g.clave ? " act" : "") + "' data-grupo='" + esc(g.clave) + "'>"
+              + "<b>" + g.n + "</b> " + esc(g.nombre) + "</button>";
+          }).join("")
+          + "</div>" + (_potGrupoSel ? "<small class='pot-grupos-ayuda'>Mostrando solo: " + esc(_potNombreGrupo(_potGrupoSel)) + ". Tóquelo otra vez para ver todos.</small>" : "");
+      })()
       + "<div class='pot-herramientas'>"
       + "<input type='search' id='pot-buscar' placeholder='Buscar número o nombre' aria-label='Buscar animal' autocomplete='off'>"
       + "<label class='pot-filtro'><input type='checkbox' id='pot-solo-faltan'" + (_potSoloFaltan ? " checked" : "") + "> Solo los que faltan</label>"
@@ -190,13 +225,14 @@
     p.animales.forEach(function (a) {
       var visto = !!m[a.tag];
       var nombre = a.nombre && a.nombre !== "—" ? a.nombre : "";
-      h += "<label class='pot-animal" + (visto ? " visto" : "") + "' data-tag='" + esc(a.tag) + "' data-busca='"
-        + esc((a.tag + " " + nombre + " " + (a.desc || "")).toLowerCase()) + "'" + (_potSoloFaltan && visto ? " hidden" : "") + ">"
+      var ocultoG = _potGrupoSel && a.grupo !== _potGrupoSel;
+      h += "<label class='pot-animal" + (visto ? " visto" : "") + "' data-tag='" + esc(a.tag) + "' data-grupo='" + esc(a.grupo || "") + "' data-busca='"
+        + esc((a.tag + " " + nombre + " " + (a.desc || "")).toLowerCase()) + "'" + ((_potSoloFaltan && visto) || ocultoG ? " hidden" : "") + ">"
         + "<input type='checkbox' data-tag='" + esc(a.tag) + "'" + (visto ? " checked" : "") + ">"
         + _potHtmlFoto(a)
         + "<span class='pot-nombre'><span class='pot-cab'><span class='pot-tag'>" + esc(a.tag) + "</span>"
         + (nombre ? "<span class='pot-nom'>" + esc(nombre) + "</span>" : "") + "</span>"
-        + "<small>" + esc(_potCategoriaCorta(a)) + (a.edad && a.edad !== "S/D" ? " · <span class='pot-edad'>" + esc(a.edad) + "</span>" : "") + "</small>"
+        + "<small>" + esc(_POT_GRUPOS_VACA[a.grupo] ? _potNombreGrupo(a.grupo, true) : _potCategoriaCorta(a)) + (a.edad && a.edad !== "S/D" ? " · <span class='pot-edad'>" + esc(a.edad) + "</span>" : "") + "</small>"
         + (a.desc ? "<small class='pot-desc'>" + esc(a.desc) + "</small>" : "") + "</span>"
         + "<button type='button' class='pot-ver-ficha' data-tag='" + esc(a.tag) + "' aria-label='Ver ficha de " + esc(a.tag) + "'>"
         + icon("eye", 16) + "<span>Ficha</span></button>"
@@ -214,6 +250,7 @@
       b.addEventListener("click", function () {
         _potSel = b.getAttribute("data-pot");
         _potSoloFaltan = false;
+        _potGrupoSel = null;
         _potRepintar();
         window.scrollTo(0, 0);
       });
@@ -243,9 +280,14 @@
     if (buscar) buscar.addEventListener("input", function () {
       var t = buscar.value.trim().toLowerCase();
       qa(".pot-animal", vista).forEach(function (el) {
-        var oculto = (t && el.getAttribute("data-busca").indexOf(t) === -1)
-          || (_potSoloFaltan && el.classList.contains("visto"));
-        el.hidden = !!oculto;
+        el.hidden = !!_potOcultoPorFiltros(el, t);
+      });
+    });
+    qa(".pot-grupo", vista).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var g = b.getAttribute("data-grupo");
+        _potGrupoSel = _potGrupoSel === g ? null : g;
+        _potRepintar(true);
       });
     });
     // Ver la ficha (color, foto) cuando el número no se lee bien, y volver al
