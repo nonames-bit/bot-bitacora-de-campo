@@ -16,7 +16,7 @@ from ...db.database import SQL_POTRERO_REAL
 from ...utils import iso, normalizar, to_date
 from ..dashboard_data import SQL_VIENTRES_ACTIVOS
 from ..tareas import _estado_actual
-from .eventos import EVENTOS
+from .eventos import EVENTOS, nombre_real
 from .helpers import MESES, NOMBRE_MES, RE_TIENE_PERIODO, _fmt_es_co
 
 _GESTACION = 283
@@ -103,12 +103,21 @@ class AnalisisQueryMixin:
             return "\n".join(lineas)
         if not cats:
             return f"💵 No hay ingresos ni gastos registrados {rango[2]}."
+        sin_precio = sum(1 for f in self._filas_evento({"evento": "VENTA", "desde": rango[0], "hasta": rango[1]}) if not f["precio"])
+        falta_precio = (f"\n⚠️ {sin_precio} {'venta no tiene' if sin_precio == 1 else 'ventas no tienen'} precio anotado: "
+                        "pudo entrar más plata.") if sin_precio else ""
+        if not r["total_egresos"]:
+            # Sin gastos anotados lo que entró no es ganancia.
+            lineas = [f"💵 Entró {rango[2]}: <b>{_plata(r['total_ingresos'])}</b>"]
+            lineas += [f"• {self._categoria(c['categoria'])}: {_plata(c['total'])}" for c in cats if c["tipo"] == "INGRESO"][:5]
+            return "\n".join(lineas) + ("\n⚠️ No hay gastos anotados en ese periodo, así que no puedo decir la ganancia: "
+                                        "esto es solo lo que entró.") + falta_precio
         palabra = "Ganancia" if r["utilidad"] >= 0 else "Pérdida"
         lineas = [f"💵 <b>Finanzas {rango[2]}</b>",
                   f"Entró: <b>{_plata(r['total_ingresos'])}</b> · Salió: <b>{_plata(r['total_egresos'])}</b>",
                   f"{palabra}: <b>{_plata(abs(r['utilidad']))}</b>"]
         lineas += [f"• {self._categoria(c['categoria'])}: {_plata(c['total'])}" for c in cats if c["tipo"] == "INGRESO"][:5]
-        return "\n".join(lineas) + "\n<i>Según lo anotado en Finanzas y las ventas y compras con precio.</i>"
+        return "\n".join(lineas) + "\n<i>Según lo anotado en Finanzas y las ventas y compras con precio.</i>" + falta_precio
 
     @staticmethod
     def _categoria(c) -> str:
@@ -204,9 +213,11 @@ class AnalisisQueryMixin:
         per = f" {rango[2]}" if rango else ""
         venta = re.search(EVENTOS["VENTA"][4] + r"|\bvend(?:emos|en)\b|\bcomprador", t)
         if venta and (re.search(r"\bquien(?:es)?\b.*\bmas\b|\b(?:mejor|principal)(?:es)?\s+comprador|\bcompradores\b", t)):
-            filas = [f for f in self._filas_evento({"evento": "VENTA", **c}) if f["detalle"]]
+            todas = self._filas_evento({"evento": "VENTA", **c})
+            filas = [f for f in todas if nombre_real(f["detalle"])]
             if not filas:
                 return f"💰 No hay ventas con el comprador anotado{per}."
+            sin = len(todas) - len(filas)
             nombres: dict[str, str] = {}
             cuenta: Counter = Counter()
             plata: Counter = Counter()
@@ -217,7 +228,8 @@ class AnalisisQueryMixin:
                 plata[k] += f["precio"] or 0
             return "\n".join([f"💰 <b>A quién se le ha vendido más{per}:</b>"] + [
                 f"{i}. {nombres[k]} — {n} {'animal' if n == 1 else 'animales'}"
-                f"{' · ' + _plata(plata[k]) if plata[k] and self.ver_precios else ''}" for i, (k, n) in enumerate(cuenta.most_common(5), 1)])
+                f"{' · ' + _plata(plata[k]) if plata[k] and self.ver_precios else ''}" for i, (k, n) in enumerate(cuenta.most_common(5), 1)]
+                + ([f"⚠️ {sin} {'venta no tiene' if sin == 1 else 'ventas no tienen'} el comprador anotado."] if sin else []))
         if re.search(r"\b(?:de\s+que|por\s+que)\s+se\s+(?:mueren|murieron|han\s+muerto|estan\s+muriendo)\b|\bcausas?\s+(?:de\s+)?(?:la\s+|las\s+)?muert", t):
             filas = self._filas_evento({"evento": "MUERTE", **c})
             if not filas:
@@ -321,14 +333,15 @@ class AnalisisQueryMixin:
                 fep = to_date(r["ult_diag_fecha"]) + timedelta(days=_GESTACION - int(r["ult_diag_dias"]))
             if fep and rango[0] <= fep <= rango[1]:
                 lista.append((fep, r["tag"], r["nombre"], estado))
+        aviso = self._aviso_reproduccion()
         if not lista:
-            return f"🍼 No hay partos esperados {rango[2]}, según los servicios y palpaciones registrados."
+            return f"🍼 No hay partos esperados {rango[2]}, según los servicios y palpaciones registrados.{aviso}"
         lista.sort(key=lambda x: (x[0], x[1]))
         lineas = [f"🍼 Partos esperados {rango[2]}: <b>{len(lista)}</b>"]
         lineas += [f"• {iso(f)} — {tag}{f' ({nom})' if nom else ''}{' · sin confirmar preñez' if e == 'EN_ESPERA' else ''}" for f, tag, nom, e in lista[:20]]
         if len(lista) > 20:
             lineas.append(f"<i>... y {len(lista) - 20} más.</i>")
-        return "\n".join(lineas)
+        return "\n".join(lineas) + aviso
 
     def _reproduccion_general(self, t: str) -> str | None:
         if re.search(r"\bporcentaje\b|\btasa\s+de\s+pre", t) and re.search(r"\bpre[nñ]", t):
@@ -337,7 +350,7 @@ class AnalisisQueryMixin:
             if not total:
                 return "🐄 No hay hembras adultas activas registradas."
             return (f"🐄 <b>{100 * len(g['PRENADA']) / total:.0f}%</b> preñadas: {len(g['PRENADA'])} de {total} vacas y novillas activas.\n"
-                    f"{len(g['VACIA'])} vacías · {len(g['EN_ESPERA'])} servidas sin diagnóstico.")
+                    f"{len(g['VACIA'])} vacías · {len(g['EN_ESPERA'])} servidas sin diagnóstico.{self._aviso_reproduccion()}")
         if _RE_PERDIDA.search(t):
             rango = self._rango_periodo(t) if re.search(RE_TIENE_PERIODO, t) else None
             filas = self.db.query(
@@ -428,7 +441,7 @@ class AnalisisQueryMixin:
             n = sum(1 for f in self._filas_evento({"evento": e, "desde": desde}) if not f["aprox"])
             contados.append(f"{n} {EVENTOS[e][1] if n == 1 else EVENTOS[e][2]}")
         lineas.append("• Últimos 30 días: " + ", ".join(contados))
-        return "\n".join(lineas) + "\n\n" + self._resumen_tareas()
+        return "\n".join(lineas) + self._aviso_reproduccion() + "\n\n" + self._resumen_tareas()
 
     def _varios_eventos(self, t: str) -> str | None:
         """"Cuántos nacieron y cuántos murieron este año": una respuesta por evento."""

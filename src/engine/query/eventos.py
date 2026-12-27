@@ -122,6 +122,11 @@ _SQL = {
 _SQL["COMPRA"] = _SQL["VENTA"].replace("= 'VENTA'", "= 'COMPRA'")
 
 
+def nombre_real(valor) -> bool:
+    """False si en vez del comprador escribieron "NN", "x", "no sé"..."""
+    return normalizar(str(valor or "")).strip(" .-_/") not in ("", "nn", "n n", "n.n", "n/n", "na", "n/a", "x", "xx", "no se", "desconocido", "sin nombre")
+
+
 def _sexo_letra(valor) -> str:
     return str(valor or "").strip().lower()[:1]
 
@@ -390,7 +395,7 @@ class EventosQueryMixin:
                 partes.append(f"cría {cria}")
             if str(f.get("estado_cria") or "").upper().startswith("MUERT"):
                 partes.append("nació muerta")
-        elif f.get("detalle"):
+        elif f.get("detalle") and (evento not in ("VENTA", "COMPRA") or nombre_real(f["detalle"])):
             partes.append(f"a {f['detalle']}" if evento == "VENTA" else str(f["detalle"]))
         if f.get("precio") and self.ver_precios:
             partes.append(f"${_fmt_es_co(int(round(f['precio'])))}")
@@ -531,7 +536,7 @@ class EventosQueryMixin:
             texto += f"\nCausa: {f['detalle'] or 'no se anotó'}."
         elif c["evento"] in ("VENTA", "COMPRA"):
             quien = "Comprador" if c["evento"] == "VENTA" else "Procedencia"
-            texto += f"\n{quien}: {f['detalle'] or 'no se anotó'}."
+            texto += f"\n{quien}: {f['detalle'] if nombre_real(f['detalle']) else 'no se anotó'}."
             if self.ver_precios:
                 texto += f"\nPrecio: {'$' + _fmt_es_co(int(round(f['precio']))) if f['precio'] else 'no se anotó'}."
         elif self._detalle_evento(c["evento"], f):
@@ -556,7 +561,7 @@ class EventosQueryMixin:
             return self._novedades(limpio)
 
         if re.search(r"\bpara\s+(?:el\s+)?(?:servicio|servir)\b", limpio):
-            return self._lista_tareas("servir")
+            return self._lista_tareas("servir") + self._aviso_reproduccion()
 
         r = self._comparar_hato(limpio)
         if r:

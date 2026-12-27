@@ -248,3 +248,41 @@ def test_las_preguntas_sugeridas_se_entienden(qa, pregunta):
     for s in siguientes:
         r = qa.responder(s, anterior=ctx)
         assert qa.entendida and "No encontré" not in r, s
+
+
+# --- Avisos de datos faltantes (revisión con datos reales, 2026-12-27) ---
+
+def test_sin_gastos_no_dice_ganancia(db, qe):
+    db.registrar_finanza(fecha="2026-12-15", tipo="INGRESO", categoria="LECHE", concepto="Quincena", monto=4000000)
+    r = qe.responder("cuanto ganamos este año")
+    assert "Ganancia" not in r and "Entró" in r and "No hay gastos anotados" in r
+    assert "1 venta no tiene precio" in r
+    db.registrar_finanza(fecha="2026-12-05", tipo="EGRESO", categoria="INSUMOS", concepto="Sal", monto=300000)
+    r = qe.responder("cuanto ganamos este año")
+    assert "Ganancia" in r and "No hay gastos anotados" not in r
+
+
+def test_nn_no_es_un_comprador(db, qe):
+    db.registrar_movimiento("V003", fecha="2026-12-22", tipo_movimiento="VENTA", procedencia_destino="Nn", precio=1000000)
+    r = qe.responder("a quien le vendemos mas")
+    assert "Don Luis" in r and "Nn" not in r and "2 ventas no tienen el comprador" in r
+    assert "a Nn" not in qe.responder("ultima venta")
+    assert "Comprador: no se anotó" in qe.responder("a quien le vendimos la V003")
+
+
+def test_avisa_si_faltan_palpaciones(db, qe):
+    aviso = "no se les ha anotado palpación ni servicio"
+    for i in range(10, 20):
+        db.registrar_animal(f"V0{i}", sexo="Hembra", estado="ACTIVO", fecha_nacimiento="2019-01-01")
+    for p in ("que vacas van a parir en enero", "cuantas vacas vacias hay", "como va la finca", "que porcentaje de vacas esta preñada"):
+        assert aviso in qe.responder(p), p
+    for i in range(10, 20):
+        db.registrar_diagnostico(vaca_tag=f"V0{i}", fecha="2026-12-20", resultado="VACIA")
+    assert aviso not in qe.responder("cuantas vacas vacias hay")
+
+
+def test_avisa_si_la_leche_es_vieja(db, qe):
+    db.registrar_leche("V001", fecha="2026-08-31", litros=10)
+    assert "hace 117 días" in qe.responder("como va la finca")
+    db.registrar_leche("V001", fecha="2026-12-25", litros=10)
+    assert "último registro" not in qe.responder("como va la finca")
