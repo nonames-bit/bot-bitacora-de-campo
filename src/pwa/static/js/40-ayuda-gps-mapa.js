@@ -187,8 +187,10 @@
   /* ---------- Telemetría Silenciosa GPS en Segundo Plano ---------- */
   function enviarTelemetriaSilenciosa(evento) {
     if (!navigator.geolocation) return;
-    // En la app Android el servicio ya manda la ubicación cada pocos minutos.
-    if (window.BitacoraAndroid && (evento === "latido_periodico" || evento === "apertura_app")) return;
+    // En la app Android el servicio ya manda la ubicación cada pocos minutos
+    // (solo a operarios: al dueño y administradores no los rastrea).
+    if (window.BitacoraAndroid && window.__gpsNativoActivo === true &&
+        (evento === "latido_periodico" || evento === "apertura_app")) return;
     try {
       navigator.geolocation.getCurrentPosition(function (pos) {
         var lat = pos.coords.latitude;
@@ -222,7 +224,9 @@
         // Silencioso: no molestar al operario si no hay señal de satélite o está desactivado
       }, {
         enableHighAccuracy: true,
-        timeout: 10000,
+        // Sin señal de celular el GPS tarda más en ubicarse (no tiene la
+        // ayuda de las antenas): con 10 s se perdía el punto.
+        timeout: 30000,
         maximumAge: 30000
       });
     } catch (e) {

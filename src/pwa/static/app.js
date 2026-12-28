@@ -10996,8 +10996,10 @@
   /* ---------- Telemetría Silenciosa GPS en Segundo Plano ---------- */
   function enviarTelemetriaSilenciosa(evento) {
     if (!navigator.geolocation) return;
-    // En la app Android el servicio ya manda la ubicación cada pocos minutos.
-    if (window.BitacoraAndroid && (evento === "latido_periodico" || evento === "apertura_app")) return;
+    // En la app Android el servicio ya manda la ubicación cada pocos minutos
+    // (solo a operarios: al dueño y administradores no los rastrea).
+    if (window.BitacoraAndroid && window.__gpsNativoActivo === true &&
+        (evento === "latido_periodico" || evento === "apertura_app")) return;
     try {
       navigator.geolocation.getCurrentPosition(function (pos) {
         var lat = pos.coords.latitude;
@@ -11031,7 +11033,9 @@
         // Silencioso: no molestar al operario si no hay señal de satélite o está desactivado
       }, {
         enableHighAccuracy: true,
-        timeout: 10000,
+        // Sin señal de celular el GPS tarda más en ubicarse (no tiene la
+        // ayuda de las antenas): con 10 s se perdía el punto.
+        timeout: 30000,
         maximumAge: 30000
       });
     } catch (e) {
@@ -15463,7 +15467,13 @@
     var app = window.BitacoraAndroid;
     if (!app || !u || u.user_id == null) return;
     // Solo los operarios comparten la ubicación en segundo plano.
-    try { if (app.rastreo) app.rastreo(String(u.rol || "").toUpperCase() === "TRABAJADOR"); } catch (e) { /* app vieja */ }
+    var esOperario = String(u.rol || "").toUpperCase() === "TRABAJADOR";
+    try { if (app.rastreo) app.rastreo(esOperario); } catch (e) { /* app vieja */ }
+    // ¿La app manda la ubicación sola? Solo a operarios (o una app vieja,
+    // que rastrea a todos). Si no, la página manda los puntos mientras la
+    // app está abierta, igual que en el navegador. Antes el dueño en la app
+    // Android quedaba sin puntos: ni la app ni la página los mandaban.
+    window.__gpsNativoActivo = esOperario || !app.rastreo;
     try {
       if (String(app.usuarioVinculado() || "") === String(u.user_id)) return;
     } catch (e) { return; }

@@ -46,6 +46,10 @@ _FALLBACK_SIN_GEOM = (
 )
 SQL_POTRERO_REAL = f"(geom_wkt_4326 IS NOT NULL{_FALLBACK_SIN_GEOM})"
 SIN_POTRERO_LABEL = "Sin potrero"
+# Puntos GPS con precisión peor que esto (ubicación por antena o wifi, p. ej.
+# "±1000 m") no se guardan ni se dibujan: tiraban la ruta fuera de la finca.
+PRECISION_GPS_MAX_M = 300.0
+SQL_GPS_PRECISO = f"(precision_m IS NULL OR precision_m <= {PRECISION_GPS_MAX_M:g})"
 # Filtro SQL de partos de verdad (excluye abortos, reabsorciones, etc.).
 SQL_PARTO_REAL = "(tipo_evento IS NULL OR tipo_evento NOT IN (" + ", ".join(
     "'" + t + "'" for t in TIPOS_EVENTO_SIN_CRIA) + "))"
@@ -4981,6 +4985,14 @@ class Database:
         except (ValueError, TypeError):
             return None
 
+        try:
+            acc_f = float(precision_m) if precision_m is not None else None
+        except (ValueError, TypeError):
+            acc_f = None
+        if acc_f is not None and acc_f > PRECISION_GPS_MAX_M:
+            logger.info("Telemetría GPS descartada: precisión ±%.0f m.", acc_f)
+            return None
+
         f = iso(fecha) or date.today().isoformat()
         h = hora or datetime.now().strftime("%H:%M:%S")
 
@@ -5013,7 +5025,7 @@ class Database:
             "hora": h,
             "lat": lat_f,
             "lon": lon_f,
-            "precision_m": float(precision_m) if precision_m is not None else None,
+            "precision_m": acc_f,
             "potrero_id": pot_id,
             "potrero_nombre": pot_nom,
             "distancia_m": dist_m,
@@ -5032,12 +5044,12 @@ class Database:
         # toda la tarde y la ruta parecía cortarse a media mañana.
         if user_id:
             return self.query(
-                "SELECT * FROM (SELECT * FROM telemetria_gps WHERE fecha = ? AND user_id = ? "
+                "SELECT * FROM (SELECT * FROM telemetria_gps WHERE fecha = ? AND user_id = ? AND " + SQL_GPS_PRECISO + " "
                 "ORDER BY hora DESC, id DESC LIMIT ?) ORDER BY hora ASC, id ASC",
                 (f_iso, int(user_id), limite)
             )
         return self.query(
-            "SELECT * FROM (SELECT * FROM telemetria_gps WHERE fecha = ? "
+            "SELECT * FROM (SELECT * FROM telemetria_gps WHERE fecha = ? AND " + SQL_GPS_PRECISO + " "
             "ORDER BY hora DESC, id DESC LIMIT ?) ORDER BY hora ASC, id ASC",
             (f_iso, limite)
         )
