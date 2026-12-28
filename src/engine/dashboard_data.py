@@ -3106,13 +3106,21 @@ def calcular_estados_zootecnicos(f: dict) -> dict:
             color_fisio = "ambar"
             icono_fisio = "cow"
             detalle_fisio = f"En desarrollo ({f.get('edad_str') or ''})"
-        elif edad_dias is not None and edad_dias < 1095 and not tiene_partos:
+        elif not tiene_partos:
+            # Sin parto anotado nunca es vaca seca ni en ordeño: sigue siendo
+            # novilla aunque pase de 3 años (Jaime 2026-12-28, N077).
             cod_fisio = "NOVILLA_VIENTRE"
             titulo_fisio = "Novilla de vientre"
             badge_fisio = "Novilla vientre"
             color_fisio = "purpura"
             icono_fisio = "cow"
-            detalle_fisio = "Apta para primer servicio / IA"
+            if edad_dias is not None and edad_dias >= 1095:
+                detalle_fisio = (f"Nunca ha parido ({f.get('edad_str') or ''}): revise si está preñada "
+                                 "o si tiene algún problema para cargar")
+            elif edad_dias is None:
+                detalle_fisio = "Sin partos anotados"
+            else:
+                detalle_fisio = "Apta para primer servicio / IA"
         else:
             # Vaca Adulta
             if lactancia.get("estado") == "En ordeño" and lactancia.get("en_pausa"):
