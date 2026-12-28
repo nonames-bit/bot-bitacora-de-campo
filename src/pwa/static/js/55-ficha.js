@@ -82,8 +82,9 @@
       } else if (edadD != null && edadD < 730 && !tieneP) {
         fisio = { codigo: "NOVILLA_LEVANTE", titulo: "Novilla de levante", badge: "Novilla levante", color: "ambar", icono: "cow", detalle: "En crecimiento" };
         repro = { codigo: "CRECIMIENTO", titulo: "En levante", badge: "Novilla levante", color: "gris" };
-      } else if (edadD != null && edadD < 1095 && !tieneP) {
-        fisio = { codigo: "NOVILLA_VIENTRE", titulo: "Novilla de vientre", badge: "Novilla vientre", color: "purpura", icono: "cow", detalle: "Apta para primer servicio / IA" };
+      } else if (!tieneP) {
+        // Sin parto anotado nunca es vaca seca: sigue siendo novilla aunque pase de 3 años.
+        fisio = { codigo: "NOVILLA_VIENTRE", titulo: "Novilla de vientre", badge: "Novilla vientre", color: "purpura", icono: "cow", detalle: (edadD != null && edadD >= 1095) ? "Nunca ha parido: revise si está preñada o si tiene algún problema para cargar" : "Apta para primer servicio / IA" };
         repro = { codigo: "NOVILLA_APTA", titulo: "Novilla apta para servicio", badge: "Apta para servicio", color: "purpura" };
       } else {
         if (lac.estado === "En ordeño") {

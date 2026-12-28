@@ -184,3 +184,22 @@ def test_vaca_a_toda_leche():
     fis = calcular_estados_zootecnicos(f)["fisiologico"]
     assert fis["badge"] == "A toda leche"
     assert "2026-12-27" in fis["detalle"]
+
+
+def test_hembra_de_mas_de_3_anos_sin_partos_es_novilla_no_seca():
+    """N077: 3 años y nunca ha parido -> novilla de vientre, nunca 'Seca (calculado)'."""
+    for edad in (1119, 2000, None):
+        f = {
+            "sexo": "Hembra",
+            "edad_dias": edad,
+            "edad_str": "3 años",
+            "tag": "N077",
+            "lactancia": {},
+            "ultimo_parto": None,
+            "partos": [],
+            "servicios": [],
+            "diagnosticos": [],
+        }
+        res = calcular_estados_zootecnicos(f)
+        assert res["fisiologico"]["codigo"] == "NOVILLA_VIENTRE", edad
+        assert "Seca" not in res["fisiologico"]["badge"]
