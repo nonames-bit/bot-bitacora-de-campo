@@ -11,7 +11,7 @@ from typing import Any, Optional
 from shapely import wkt as shapely_wkt
 from shapely.geometry import mapping as shapely_mapping
 
-from ..db.database import POTRERO_ACTUAL_EXPR, ULT_TRASLADO_CTE, Database
+from ..db.database import POTRERO_ACTUAL_EXPR, SQL_GPS_PRECISO, ULT_TRASLADO_CTE, Database
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ def datos_mapa_finca(db: Database) -> dict[str, Any]:
            INNER JOIN (
                SELECT user_id, MAX(id) AS max_id
                FROM telemetria_gps
-               WHERE fecha >= ?
+               WHERE fecha >= ? AND """ + SQL_GPS_PRECISO + """
                GROUP BY user_id
            ) ult ON t.id = ult.max_id
            ORDER BY t.hora DESC""",
@@ -183,6 +183,7 @@ def datos_mapa_finca(db: Database) -> dict[str, Any]:
                INNER JOIN (
                    SELECT user_id, MAX(id) AS max_id
                    FROM telemetria_gps
+                   WHERE """ + SQL_GPS_PRECISO + """
                    GROUP BY user_id
                ) ult ON t.id = ult.max_id
                ORDER BY t.fecha DESC, t.hora DESC"""
@@ -217,7 +218,7 @@ def datos_mapa_finca(db: Database) -> dict[str, Any]:
         pts_hoy = db.query(
             """SELECT lat, lon, hora, potrero_nombre
                FROM telemetria_gps
-               WHERE user_id = ? AND fecha = ?
+               WHERE user_id = ? AND fecha = ? AND """ + SQL_GPS_PRECISO + """
                ORDER BY hora DESC, id DESC LIMIT 300""",
             (pt["user_id"], hoy_iso)
         )

@@ -359,6 +359,10 @@ def registrar(app, ctx, h):
                 lon=lon,
                 precision_m=acc_f,
                 evento_origen=evento,
+                # Hora en que el celular tomó el punto: con señal débil el
+                # envío puede llegar minutos después.
+                fecha=str(datos.get("fecha") or "")[:10] or None,
+                hora=str(datos.get("hora") or "")[:8] or None,
             )
             if not t_id:
                 return jsonify({

@@ -288,7 +288,13 @@
     var app = window.BitacoraAndroid;
     if (!app || !u || u.user_id == null) return;
     // Solo los operarios comparten la ubicación en segundo plano.
-    try { if (app.rastreo) app.rastreo(String(u.rol || "").toUpperCase() === "TRABAJADOR"); } catch (e) { /* app vieja */ }
+    var esOperario = String(u.rol || "").toUpperCase() === "TRABAJADOR";
+    try { if (app.rastreo) app.rastreo(esOperario); } catch (e) { /* app vieja */ }
+    // ¿La app manda la ubicación sola? Solo a operarios (o una app vieja,
+    // que rastrea a todos). Si no, la página manda los puntos mientras la
+    // app está abierta, igual que en el navegador. Antes el dueño en la app
+    // Android quedaba sin puntos: ni la app ni la página los mandaban.
+    window.__gpsNativoActivo = esOperario || !app.rastreo;
     try {
       if (String(app.usuarioVinculado() || "") === String(u.user_id)) return;
     } catch (e) { return; }

@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Optional
 
-from ..db.database import Database, potreros_estables_por_punto
+from ..db.database import SQL_GPS_PRECISO, Database, potreros_estables_por_punto
 from ..utils import iso
 
 # Hasta este hueco entre dos puntos se asume que siguió en el mismo potrero
@@ -98,7 +98,8 @@ def informe_rondas_dia(db: Database, fecha: Optional[str] = None) -> dict[str, A
     f_iso = iso(fecha) if fecha else date.today().isoformat()
     filas = db.query(
         "SELECT user_id, usuario_nombre, rol, hora, lat, lon, precision_m, potrero_id, "
-        "potrero_nombre, distancia_m FROM telemetria_gps WHERE fecha = ? ORDER BY hora ASC, id ASC",
+        "potrero_nombre, distancia_m FROM telemetria_gps WHERE fecha = ? AND " + SQL_GPS_PRECISO
+        + " ORDER BY hora ASC, id ASC",
         (f_iso,),
     )
     por_user: dict[Any, list[dict]] = {}
