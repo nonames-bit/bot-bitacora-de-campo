@@ -562,6 +562,10 @@
       + "<div class='modal-header'><b>" + icon(esEdicion ? "pencil" : "plus", 15) + (esEdicion ? "Editar Animal " + val(f.tag) : "Crear Animal Nuevo") + "</b>"
       + "<button type='button' class='modal-cerrar' id='btn-cerrar-animal-form' aria-label='Cerrar'>" + icon("xmark", 16) + "</button></div>"
       + "<form id='form-animal' style='padding:16px; display:flex; flex-direction:column; gap:10px; max-height:70vh; overflow-y:auto;'>"
+      // Animal comprado: Registrar → Compra Animal lo crea y guarda el precio
+      // (Finanzas y costo del animal). Crear Animal sigue para los demás.
+      + (esEdicion ? "" : "<div class='aviso' style='margin:0; font-size:12px;'>" + icon("receipt", 13)
+          + "¿Lo compró? Use <button type='button' id='btn-ir-compra-animal' class='enlace-boton' style='background:none; border:none; padding:0; color:var(--verde-marca); font-weight:700; text-decoration:underline; cursor:pointer; font-size:12px;'>Compra Animal</button> para guardar también el precio.</div>")
       + campo("an-tag", "Arete / Tag *", val((f && f.tag) || tagPrellenado), esEdicion ? " disabled" : " required autofocus placeholder='ej. 47'")
       + (esEdicion && (window.__usuarioActual && window.__usuarioActual.rol === "OWNER")
           ? "<div style='margin-top:-4px; margin-bottom:4px;'><button type='button' id='btn-ir-rectificar' class='chip ambar' style='font-size:11.5px; cursor:pointer; font-weight:600; padding:3px 8px; display:inline-flex; align-items:center; gap:4px;'>" + icon("tag", 12) + " ¿Arete equivocado en campo? Rectificar chapeta aquí</button></div>"
@@ -632,6 +636,16 @@
     if (chkDescarte && wrapMotivo) {
       chkDescarte.addEventListener("change", function () {
         wrapMotivo.style.display = chkDescarte.checked ? "block" : "none";
+      });
+    }
+    var btnIrCompra = document.getElementById("btn-ir-compra-animal");
+    if (btnIrCompra) {
+      btnIrCompra.addEventListener("click", function () {
+        cerrarModal();
+        _tipoCapturaActual = "compra";
+        irAVista("captura");
+        cargar(true);
+        try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (eCompra) { window.scrollTo(0, 0); }
       });
     }
     var btnIrRect = document.getElementById("btn-ir-rectificar");

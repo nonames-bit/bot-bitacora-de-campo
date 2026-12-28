@@ -7396,13 +7396,13 @@
     { t: "Reproducción", ids: ["celo", "servicio", "palpacion", "parto", "secado"] },
     { t: "Salud y manejo", ids: ["pesaje", "tratamiento", "manejo", "destete", "traslado"] },
     { t: "Leche y termo", ids: ["leche", "pajuela", "nitrogeno"] },
-    { t: "Salidas, dinero y tareas", ids: ["venta", "muerte", "gasto", "tarea"] }
+    { t: "Compras, ventas, dinero y tareas", ids: ["compra", "venta", "muerte", "gasto", "tarea"] }
   ];
   // El operario de campo (TRABAJADOR) no vende ni maneja dinero, y no
   // asigna tareas: solo completa las suyas (Jaime, 2026-10-10). No ve esos
   // botones y el servidor igual rechaza esos registros (ver
   // _TIPOS_NO_TRABAJADOR en rutas/sync.py).
-  var TIPOS_SOLO_GESTION = ["venta", "gasto", "tarea"];
+  var TIPOS_SOLO_GESTION = ["compra", "venta", "gasto", "tarea"];
   function esOperario() {
     return ((window.__usuarioActual && window.__usuarioActual.rol) || "").toUpperCase() === "TRABAJADOR";
   }
@@ -7489,6 +7489,7 @@
       { id: "celo", nom: "Celo", ico: "flame" },
       { id: "servicio", nom: "Servicio / IA", ico: "sperm" },
       { id: "leche", nom: "Leche", ico: "milk" },
+      { id: "compra", nom: "Compra Animal", ico: "receipt" },
       { id: "venta", nom: "Venta Animal", ico: "tag" },
       { id: "muerte", nom: "Muerte / Baja", ico: "cowSkull" },
       { id: "gasto", nom: "Ingreso / Gasto", ico: "banknote" },
@@ -7536,7 +7537,8 @@
     if (otros.length) grupos.push({ t: "Otros", items: otros });
     grupos.forEach(function (g) {
       if (!g.items.length) return;
-      var titulo = esOperario() ? g.t.replace(", dinero y", " y") : g.t;
+      // El operario no ve Compra, Venta ni Ingreso/Gasto: solo Muerte.
+      var titulo = esOperario() ? g.t.replace("Compras, ventas, dinero y tareas", "Salidas") : g.t;
       h += "<div class='cap-grupo-titulo'>" + esc(titulo) + "</div>";
       g.items.forEach(function (t) {
         var act = t.id === _tipoCapturaActual ? "act" : "";
@@ -7712,6 +7714,31 @@
         + "</div>"
         + "<div id='cap-vender-cria-precio-wrap' style='display:none;'><label>De ese total, ¿cuánto es la cría? ($, opcional): <input type='number' step='1000' min='0' id='cap-venta-precio-cria' placeholder='Vacío = el total queda en la venta de la vaca' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<label>Observaciones / Guía de movilización: <input id='cap-notas' placeholder='ej. Guía ICA 1234, camión de Don Pedro' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
+    } else if (tipo === "compra") {
+      // Compra de animal (Jaime, 2026-12-28): crea el animal nuevo en el
+      // inventario y guarda la compra con su precio en un solo paso.
+      var est = "width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);";
+      h += "<div class='aviso' style='margin:2px 0 8px; font-size:12px;'>" + icon("receipt", 14) + "<b>Compra de Animal:</b> el animal entra al inventario como <b>activo</b> y el precio queda como gasto de <b>compra de animales</b> en Finanzas y en el costo del animal.</div>"
+        + "<label>Arete nuevo del animal comprado: <input id='cap-compra-tag' placeholder='ej. 512' required autocomplete='off' style='" + est + "'></label>"
+        + "<div id='cap-compra-tag-estado' class='resumen-arete' aria-live='polite'></div>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Sexo: <select id='cap-compra-sexo' required style='" + est + "'><option value=''>— Elegir —</option><option value='Hembra'>Hembra</option><option value='Macho'>Macho</option></select></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>Precio total ($): <input type='number' step='1000' min='0' id='cap-compra-precio' inputmode='numeric' placeholder='ej. 2800000' required style='" + est + "'></label></div>"
+        + "</div>"
+        + "<label>¿A quién se le compró? (opcional): <input id='cap-compra-vendedor' placeholder='ej. Finca La Esperanza, Subasta de Villavicencio' style='" + est + "'></label>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Peso al llegar (kg, opcional): <input type='number' step='0.5' id='cap-compra-peso' inputmode='decimal' placeholder='ej. 380' style='" + est + "'></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>Potrero donde queda: <input id='cap-compra-potrero' placeholder='ej. Guayabal' list='dl-potreros' autocomplete='off' style='" + est + "'></label></div>"
+        + "</div>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Edad aproximada (meses, opcional): <input type='number' min='0' max='300' step='1' id='cap-compra-edad' inputmode='numeric' placeholder='ej. 18' style='" + est + "'></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>o fecha de nacimiento: <input type='date' id='cap-compra-nacimiento' style='" + est + "'></label></div>"
+        + "</div>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Raza (opcional): <input id='cap-compra-raza' placeholder='ej. Gyr x Holstein' style='" + est + "'></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>Color / señas (opcional): <input id='cap-compra-color' placeholder='ej. Mosca, oreja cortada' style='" + est + "'></label></div>"
+        + "</div>"
+        + "<label>Observaciones / Guía de movilización: <input id='cap-notas' placeholder='ej. Guía ICA 1234, viene vacunada' style='" + est + "'></label>";
     } else if (tipo === "muerte") {
       h += "<label>Arete / Tag: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Causa Presunta: <input id='cap-causa' placeholder='ej. Mordedura de serpiente, timpanismo, descarte vejez' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
@@ -7811,6 +7838,9 @@
       titFoto = "Foto del Recibo / Planilla de Leche";
       hintFoto = "Foto del recibo de quincena o planilla donde anotan la leche diaria";
       txtBtnFoto = " Tomar o Subir Recibo / Hoja";
+    } else if (tipo === "compra") {
+      titFoto = "Foto del Animal Comprado";
+      hintFoto = "Foto del animal para reconocerlo (queda en su ficha), o de la guía o el recibo";
     } else if (tipo === "gasto") {
       titFoto = "Foto o PDF de la Factura / Recibo";
       hintFoto = "Foto de la factura, o el PDF que llegó al correo";
@@ -8019,7 +8049,7 @@
       var ultPot = null;
       try { ultPot = localStorage.getItem("bitacora_ultimo_potrero"); } catch (ePot0) { ultPot = null; }
       if (ultPot) {
-        var idsPot = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig"];
+        var idsPot = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig", "cap-compra-potrero"];
         for (var ip = 0; ip < idsPot.length; ip++) {
           var inpPotDef = document.getElementById(idsPot[ip]);
           if (inpPotDef && !inpPotDef.value) {
@@ -8082,7 +8112,7 @@
         parto: "Parto", pesaje: "Pesaje", palpacion: "Tacto / Palpación", pajuela: "Stock Pajillas",
         nitrogeno: "Recarga Nitrógeno", tratamiento: "Tratamiento", traslado: "Traslado",
         destete: "Destete", secado: "Secado", celo: "Celo", servicio: "Servicio / IA",
-        leche: "Leche", venta: "Venta Animal", muerte: "Muerte / Baja", gasto: "Ingreso / Gasto", tarea: "Asignar Tarea"
+        leche: "Leche", compra: "Compra Animal", venta: "Venta Animal", muerte: "Muerte / Baja", gasto: "Ingreso / Gasto", tarea: "Asignar Tarea"
       };
       return noms[id] || id;
     }
@@ -8525,6 +8555,25 @@
         return h;
       }
 
+      if (_capTipo === "compra") {
+        var cPrecio = d["cap-compra-precio"] ? fmtMoneda(Number(d["cap-compra-precio"])) : "Sin precio";
+        var cNac = d["cap-compra-nacimiento"];
+        var cDatos = [d["cap-compra-sexo"], d["cap-compra-raza"], d["cap-compra-color"]].filter(Boolean).join(" · ");
+        h = "<div style='font-size:14px; font-weight:700; color:var(--texto); margin-bottom:8px;'>" + icon("receipt", 14) + "Compra de Animal</div>"
+          + "<div style='background:rgba(37,99,235,0.07); border-left:4px solid #2563eb; padding:10px 12px; border-radius:6px; margin-bottom:8px;'>"
+          + "<div style='font-size:14px;'>Arete nuevo: <b style='font-family:var(--font-mono); font-size:16px;'>" + esc(d["cap-compra-tag"] || "—") + "</b> · Fecha: <b>" + esc(fechaCorta(fechaR)) + "</b></div>"
+          + (cDatos ? "<div style='font-size:13px; margin-top:4px;'>" + esc(cDatos) + "</div>" : "")
+          + "<div style='font-size:13px; margin-top:2px;'>Precio: <b style='font-size:15px;'>" + esc(cPrecio) + "</b>"
+          + (d["cap-compra-peso"] ? (" · Peso al llegar: <b>" + esc(d["cap-compra-peso"]) + " kg</b>") : "") + "</div>"
+          + (d["cap-compra-vendedor"] ? "<div style='font-size:13px; margin-top:2px;'>Se le compró a: <b>" + esc(d["cap-compra-vendedor"]) + "</b></div>" : "")
+          + "<div style='font-size:13px; margin-top:2px;'>Potrero: <b>" + esc(d["cap-compra-potrero"] || "Sin potrero") + "</b>"
+          + (cNac ? (" · Nació: <b>" + esc(fechaCorta(cNac)) + "</b>" + (d["cap-compra-edad"] ? " (aprox.)" : "")) : "") + "</div>"
+          + "<div style='font-size:12px; color:var(--texto-suave); margin-top:4px;'><i>Entra al inventario como activo y el precio queda en Finanzas como compra de animales.</i></div>"
+          + "</div>";
+        if (d["cap-notas"]) h += "<div style='margin-top:4px; font-size:12px; font-style:italic;'>" + icon("chat", 12) + esc(d["cap-notas"]) + "</div>";
+        return h;
+      }
+
       var tagR = d["cap-tag"] || d["cap-cria-tag"] || d["cap-tarea-potrero"] || "—";
       h = "<b>" + esc(nombreTipoCap(_capTipo)) + "</b> · Objetivo: <b>" + esc(tagR) + "</b> · Fecha: <b>" + esc(fechaCorta(fechaR)) + "</b>";
       if (d["cap-cria-tag"] && d["cap-tag"]) {
@@ -8624,6 +8673,12 @@
         try { falt.focus(); } catch (eFoco) { /* noop */ }
         return false;
       }
+      if (_tipoCapturaActual === "compra" && _compraTagOcupado) {
+        mostrarToast("Ese arete ya existe: use otro para el animal comprado", "rojo");
+        var fTagC = document.getElementById("cap-compra-tag");
+        if (fTagC) { try { fTagC.focus(); } catch (eFocoC) { /* noop */ } }
+        return false;
+      }
       return true;
     }
 
@@ -8639,6 +8694,7 @@
       bindDesteteBusquedaCria();
       bindSecadoDesteteJuntos();
       bindVentaConCria();
+      bindCompraAnimal();
       bindTrasladoConCria();
       bindTipoEventoParto();
       bindSugerenciaTagCriaParto();
@@ -9436,6 +9492,73 @@
       fVaca.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(buscar, 600); });
     }
 
+    // Compra de animal: el arete tiene que ser nuevo. Se revisa mientras se
+    // escribe (con señal contra el servidor; sin señal contra la lista del
+    // hato guardada en el celular) y la edad aproximada llena la fecha de
+    // nacimiento contando hacia atrás desde la fecha de compra.
+    var _compraTagOcupado = false;
+    function bindCompraAnimal() {
+      _compraTagOcupado = false;
+      if (_tipoCapturaActual !== "compra") return;
+      var fTag = document.getElementById("cap-compra-tag");
+      var caja = document.getElementById("cap-compra-tag-estado");
+      var fEdad = document.getElementById("cap-compra-edad");
+      var fNac = document.getElementById("cap-compra-nacimiento");
+      var fFecha = document.getElementById("cap-fecha");
+      if (fTag && caja) {
+        var timer = null;
+        var pintar = function (ocupado, html) {
+          _compraTagOcupado = ocupado;
+          caja.innerHTML = html;
+        };
+        var libreHtml = function (tag, sinSenal) {
+          return "<div class='ra-linea ra-basico'>" + icon("checkCircle", 15) + "<span>Arete <b>" + esc(tag) + "</b> libre: se crea como animal nuevo."
+            + (sinSenal ? " <span class='ra-suave'>(Sin señal: se confirma al enviar.)</span>" : "") + "</span></div>";
+        };
+        var ocupadoHtml = function (tag, estado) {
+          return "<div class='ra-linea ra-alerta'>" + icon("alertTriangle", 15) + "<span>Ya hay un animal con el arete <b>" + esc(tag) + "</b>"
+            + (estado ? " (" + esc(String(estado).toLowerCase()) + ")" : "") + ". Use otro arete para el animal comprado.</span></div>";
+        };
+        var revisar = function () {
+          var tag = fTag.value.trim();
+          if (!tag) { pintar(false, ""); return; }
+          var sinSenal = function () {
+            _hatoBasico(function (m) {
+              if (fTag.value.trim() !== tag) return;
+              var a = m && m[tag.toUpperCase()];
+              if (a) pintar(true, ocupadoHtml(a.tag || tag, a.estado || "activo"));
+              else pintar(false, libreHtml(tag, true));
+            });
+          };
+          if (navigator.onLine === false) { sinSenal(); return; }
+          fetch("/api/animal/" + encodeURIComponent(tag) + "/resumen")
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+            .then(function (res) {
+              if (fTag.value.trim() !== tag) return;
+              var d = res.d || {};
+              if (!res.ok || d._offline) { sinSenal(); return; }
+              if (d.existe) pintar(true, ocupadoHtml(d.tag || tag, d.estado || "activo"));
+              else pintar(false, libreHtml(tag, false));
+            })
+            .catch(function () { if (fTag.value.trim() === tag) sinSenal(); });
+        };
+        fTag.addEventListener("input", function () { _compraTagOcupado = false; clearTimeout(timer); timer = setTimeout(revisar, 600); });
+        fTag.addEventListener("change", function () { clearTimeout(timer); revisar(); });
+      }
+      if (fEdad && fNac) {
+        var desdeEdad = function () {
+          var meses = parseInt(fEdad.value, 10);
+          if (isNaN(meses) || meses < 0) return;
+          var base = new Date(((fFecha && fFecha.value) || new Date().toISOString().slice(0, 10)) + "T12:00:00");
+          base.setMonth(base.getMonth() - meses);
+          fNac.value = base.toISOString().slice(0, 10);
+        };
+        fEdad.addEventListener("input", desdeEdad);
+        if (fFecha) fFecha.addEventListener("change", function () { if (fEdad.value) desdeEdad(); });
+        fNac.addEventListener("input", function () { fEdad.value = ""; });
+      }
+    }
+
     // Traslado con cría: al mover una vaca parida que tiene su cría al pie
     // (sin destetar y la madre sin secar), aparece "¿Mover también la cría?"
     // (Jaime, 2026-12-27: "si se mueve una vaca parida a otro potrero debería
@@ -9677,7 +9800,7 @@
       });
     });
 
-    var TIPOS_CON_AVISO = ["parto", "celo", "servicio", "palpacion", "pesaje", "secado", "venta"];
+    var TIPOS_CON_AVISO = ["parto", "celo", "servicio", "palpacion", "pesaje", "secado", "venta", "compra"];
     function verificarAntesDeGuardar(tipo, payload, fecha) {
       return new Promise(function (resolve) {
         var listo = false;
@@ -9837,6 +9960,21 @@
             payload.precio_cria = parseFloat(q("#cap-venta-precio-cria") && q("#cap-venta-precio-cria").value) || null;
             if (_criaVenta) payload.cria_tag = _criaVenta;
           }
+        } else if (_tipoCapturaActual === "compra") {
+          payload.animal_tag = (q("#cap-compra-tag") && q("#cap-compra-tag").value || "").trim();
+          payload.sexo = (q("#cap-compra-sexo") && q("#cap-compra-sexo").value) || null;
+          payload.precio = parseFloat(q("#cap-compra-precio") && q("#cap-compra-precio").value) || null;
+          payload.vendedor = (q("#cap-compra-vendedor") && q("#cap-compra-vendedor").value || "").trim() || null;
+          payload.peso_kg = parseFloat(q("#cap-compra-peso") && q("#cap-compra-peso").value) || null;
+          payload.potrero = (q("#cap-compra-potrero") && q("#cap-compra-potrero").value || "").trim() || null;
+          payload.fecha_nacimiento = (q("#cap-compra-nacimiento") && q("#cap-compra-nacimiento").value) || null;
+          payload.raza = (q("#cap-compra-raza") && q("#cap-compra-raza").value || "").trim() || null;
+          payload.color = (q("#cap-compra-color") && q("#cap-compra-color").value || "").trim() || null;
+          var notasCompra = (q("#cap-notas") && q("#cap-notas").value || "").trim();
+          if (payload.fecha_nacimiento && q("#cap-compra-edad") && q("#cap-compra-edad").value) {
+            notasCompra = ("Edad al comprar: unos " + q("#cap-compra-edad").value + " meses (nacimiento aproximado)" + (notasCompra ? " · " + notasCompra : ""));
+          }
+          payload.notas = notasCompra || null;
         } else if (_tipoCapturaActual === "muerte") {
           payload.animal_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.causa_presunta = (q("#cap-causa") && q("#cap-causa").value) || null;
@@ -9962,7 +10100,7 @@
           vibrarConfirmacion();
           // BLOQUE 4: persistir defaults inteligentes (potrero + tag).
           try {
-            var potsG = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig"];
+            var potsG = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig", "cap-compra-potrero"];
             for (var ig = 0; ig < potsG.length; ig++) {
               var inpG = q("#" + potsG[ig]);
               if (inpG && (inpG.value || "").trim()) { localStorage.setItem("bitacora_ultimo_potrero", inpG.value.trim()); break; }
@@ -17680,6 +17818,10 @@
       + "<div class='modal-header'><b>" + icon(esEdicion ? "pencil" : "plus", 15) + (esEdicion ? "Editar Animal " + val(f.tag) : "Crear Animal Nuevo") + "</b>"
       + "<button type='button' class='modal-cerrar' id='btn-cerrar-animal-form' aria-label='Cerrar'>" + icon("xmark", 16) + "</button></div>"
       + "<form id='form-animal' style='padding:16px; display:flex; flex-direction:column; gap:10px; max-height:70vh; overflow-y:auto;'>"
+      // Animal comprado: Registrar → Compra Animal lo crea y guarda el precio
+      // (Finanzas y costo del animal). Crear Animal sigue para los demás.
+      + (esEdicion ? "" : "<div class='aviso' style='margin:0; font-size:12px;'>" + icon("receipt", 13)
+          + "¿Lo compró? Use <button type='button' id='btn-ir-compra-animal' class='enlace-boton' style='background:none; border:none; padding:0; color:var(--verde-marca); font-weight:700; text-decoration:underline; cursor:pointer; font-size:12px;'>Compra Animal</button> para guardar también el precio.</div>")
       + campo("an-tag", "Arete / Tag *", val((f && f.tag) || tagPrellenado), esEdicion ? " disabled" : " required autofocus placeholder='ej. 47'")
       + (esEdicion && (window.__usuarioActual && window.__usuarioActual.rol === "OWNER")
           ? "<div style='margin-top:-4px; margin-bottom:4px;'><button type='button' id='btn-ir-rectificar' class='chip ambar' style='font-size:11.5px; cursor:pointer; font-weight:600; padding:3px 8px; display:inline-flex; align-items:center; gap:4px;'>" + icon("tag", 12) + " ¿Arete equivocado en campo? Rectificar chapeta aquí</button></div>"
@@ -17750,6 +17892,16 @@
     if (chkDescarte && wrapMotivo) {
       chkDescarte.addEventListener("change", function () {
         wrapMotivo.style.display = chkDescarte.checked ? "block" : "none";
+      });
+    }
+    var btnIrCompra = document.getElementById("btn-ir-compra-animal");
+    if (btnIrCompra) {
+      btnIrCompra.addEventListener("click", function () {
+        cerrarModal();
+        _tipoCapturaActual = "compra";
+        irAVista("captura");
+        cargar(true);
+        try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (eCompra) { window.scrollTo(0, 0); }
       });
     }
     var btnIrRect = document.getElementById("btn-ir-rectificar");
