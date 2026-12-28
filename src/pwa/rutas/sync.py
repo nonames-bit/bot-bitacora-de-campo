@@ -52,7 +52,7 @@ def registrar(app, ctx, h):
     # cola offline (van en ids_ok) porque reintentarlos nunca los arregla.
     # Igual con las tareas: las asignan el dueño y el administrador; el
     # operario solo las completa (Jaime, 2026-10-10).
-    _TIPOS_NO_TRABAJADOR = ("venta", "movimiento", "gasto", "tarea", "recordatorio")
+    _TIPOS_NO_TRABAJADOR = ("venta", "compra", "movimiento", "gasto", "tarea", "recordatorio")
 
     def _foto_media_existente(db_inst, ruta: Any) -> Optional[str]:
         """Acepta la ruta de foto que envía el cliente solo si es una foto ya
@@ -449,6 +449,34 @@ def registrar(app, ctx, h):
                         # Animal inexistente o ya fuera del hato: reintentar
                         # no lo arregla, así que se avisa y sale de la cola.
                         errores.append(f"Venta NO guardada: {e}.")
+                        if id_local:
+                            ids_ok.append(id_local)
+                        continue
+                    _guardar_foto_evento(db_sync, payload, tipo, fecha, uid)
+                    procesados += 1
+                    if id_local:
+                        ids_ok.append(id_local)
+                elif tipo == "compra":
+                    # Compra de animal: crea el animal y guarda la compra con
+                    # su precio (sale en Finanzas y en el costo del animal).
+                    try:
+                        db_sync.registrar_compra(
+                            animal_tag=payload.get("animal_tag") or payload.get("tag"),
+                            fecha=fecha,
+                            vendedor=payload.get("vendedor") or payload.get("procedencia"),
+                            precio=payload.get("precio"),
+                            sexo=payload.get("sexo"),
+                            raza=payload.get("raza"),
+                            fecha_nacimiento=payload.get("fecha_nacimiento"),
+                            color=payload.get("color"),
+                            potrero=payload.get("potrero"),
+                            peso_kg=payload.get("peso_kg"),
+                            notas=payload.get("notas"),
+                            registrado_por=uid,
+                        )
+                    except ValueError as e:
+                        # Arete repetido: reintentar no lo arregla.
+                        errores.append(f"Compra NO guardada: {e}.")
                         if id_local:
                             ids_ok.append(id_local)
                         continue

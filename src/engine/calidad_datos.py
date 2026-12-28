@@ -468,7 +468,7 @@ def _ya_registrado(db, tipo: str, animal_id: int, f: date) -> Optional[str]:
 
 
 # ── Aviso al guardar ──────────────────────────────────────────────────
-TIPOS_CON_AVISO = ("parto", "celo", "servicio", "palpacion", "pesaje", "secado", "venta")
+TIPOS_CON_AVISO = ("parto", "celo", "servicio", "palpacion", "pesaje", "secado", "venta", "compra")
 
 
 def avisos_al_guardar(db, tipo: str, tag: str, fecha: Optional[str], datos: Optional[dict] = None,
@@ -490,6 +490,27 @@ def avisos_al_guardar(db, tipo: str, tag: str, fecha: Optional[str], datos: Opti
     aid = db.animal_id(tag)
     a = db.query_one("SELECT id_animal, sexo, estado, fecha_nacimiento FROM animales WHERE id_animal = ?",
                      (aid,)) if aid is not None else None
+    if tipo == "compra":
+        # El animal comprado es nuevo: el aviso es al revés, si el arete ya existe.
+        if a is not None:
+            misma = db.query_one("SELECT 1 ok FROM movimientos WHERE animal_id = ? AND UPPER(tipo_movimiento) = 'COMPRA' "
+                                 "AND substr(fecha, 1, 10) = ? LIMIT 1", (a["id_animal"], f.isoformat()))
+            if misma:
+                avisos.append(f"La compra de {tag} del {_fc(f)} ya está registrada.")
+            else:
+                est = str(a["estado"] or "sin estado").lower()
+                avisos.append(f"Ya hay un animal con el arete {tag} ({est}). Use otro arete para el animal "
+                              "comprado: con ese no se puede guardar.")
+        nac = _f(datos.get("fecha_nacimiento"))
+        if nac and nac > f:
+            avisos.append("La fecha de nacimiento es posterior a la fecha de compra.")
+        try:
+            peso = float(datos.get("peso_kg") or 0)
+        except (TypeError, ValueError):
+            peso = 0
+        if peso and (peso > PESO_MAX_KG or peso < PESO_MIN_KG):
+            avisos.append(f"{peso:g} kg no es un peso posible para un bovino.")
+        return avisos
     if a is None:
         return avisos + [f"No hay ningún animal con el arete {tag}: se va a crear uno nuevo. ¿Está bien escrito?"]
     estado = str(a["estado"] or "").upper()

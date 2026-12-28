@@ -4,13 +4,13 @@
     { t: "Reproducción", ids: ["celo", "servicio", "palpacion", "parto", "secado"] },
     { t: "Salud y manejo", ids: ["pesaje", "tratamiento", "manejo", "destete", "traslado"] },
     { t: "Leche y termo", ids: ["leche", "pajuela", "nitrogeno"] },
-    { t: "Salidas, dinero y tareas", ids: ["venta", "muerte", "gasto", "tarea"] }
+    { t: "Compras, ventas, dinero y tareas", ids: ["compra", "venta", "muerte", "gasto", "tarea"] }
   ];
   // El operario de campo (TRABAJADOR) no vende ni maneja dinero, y no
   // asigna tareas: solo completa las suyas (Jaime, 2026-10-10). No ve esos
   // botones y el servidor igual rechaza esos registros (ver
   // _TIPOS_NO_TRABAJADOR en rutas/sync.py).
-  var TIPOS_SOLO_GESTION = ["venta", "gasto", "tarea"];
+  var TIPOS_SOLO_GESTION = ["compra", "venta", "gasto", "tarea"];
   function esOperario() {
     return ((window.__usuarioActual && window.__usuarioActual.rol) || "").toUpperCase() === "TRABAJADOR";
   }
@@ -97,6 +97,7 @@
       { id: "celo", nom: "Celo", ico: "flame" },
       { id: "servicio", nom: "Servicio / IA", ico: "sperm" },
       { id: "leche", nom: "Leche", ico: "milk" },
+      { id: "compra", nom: "Compra Animal", ico: "receipt" },
       { id: "venta", nom: "Venta Animal", ico: "tag" },
       { id: "muerte", nom: "Muerte / Baja", ico: "cowSkull" },
       { id: "gasto", nom: "Ingreso / Gasto", ico: "banknote" },
@@ -144,7 +145,8 @@
     if (otros.length) grupos.push({ t: "Otros", items: otros });
     grupos.forEach(function (g) {
       if (!g.items.length) return;
-      var titulo = esOperario() ? g.t.replace(", dinero y", " y") : g.t;
+      // El operario no ve Compra, Venta ni Ingreso/Gasto: solo Muerte.
+      var titulo = esOperario() ? g.t.replace("Compras, ventas, dinero y tareas", "Salidas") : g.t;
       h += "<div class='cap-grupo-titulo'>" + esc(titulo) + "</div>";
       g.items.forEach(function (t) {
         var act = t.id === _tipoCapturaActual ? "act" : "";
@@ -320,6 +322,31 @@
         + "</div>"
         + "<div id='cap-vender-cria-precio-wrap' style='display:none;'><label>De ese total, ¿cuánto es la cría? ($, opcional): <input type='number' step='1000' min='0' id='cap-venta-precio-cria' placeholder='Vacío = el total queda en la venta de la vaca' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label></div>"
         + "<label>Observaciones / Guía de movilización: <input id='cap-notas' placeholder='ej. Guía ICA 1234, camión de Don Pedro' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
+    } else if (tipo === "compra") {
+      // Compra de animal (Jaime, 2026-12-28): crea el animal nuevo en el
+      // inventario y guarda la compra con su precio en un solo paso.
+      var est = "width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);";
+      h += "<div class='aviso' style='margin:2px 0 8px; font-size:12px;'>" + icon("receipt", 14) + "<b>Compra de Animal:</b> el animal entra al inventario como <b>activo</b> y el precio queda como gasto de <b>compra de animales</b> en Finanzas y en el costo del animal.</div>"
+        + "<label>Arete nuevo del animal comprado: <input id='cap-compra-tag' placeholder='ej. 512' required autocomplete='off' style='" + est + "'></label>"
+        + "<div id='cap-compra-tag-estado' class='resumen-arete' aria-live='polite'></div>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Sexo: <select id='cap-compra-sexo' required style='" + est + "'><option value=''>— Elegir —</option><option value='Hembra'>Hembra</option><option value='Macho'>Macho</option></select></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>Precio total ($): <input type='number' step='1000' min='0' id='cap-compra-precio' inputmode='numeric' placeholder='ej. 2800000' required style='" + est + "'></label></div>"
+        + "</div>"
+        + "<label>¿A quién se le compró? (opcional): <input id='cap-compra-vendedor' placeholder='ej. Finca La Esperanza, Subasta de Villavicencio' style='" + est + "'></label>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Peso al llegar (kg, opcional): <input type='number' step='0.5' id='cap-compra-peso' inputmode='decimal' placeholder='ej. 380' style='" + est + "'></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>Potrero donde queda: <input id='cap-compra-potrero' placeholder='ej. Guayabal' list='dl-potreros' autocomplete='off' style='" + est + "'></label></div>"
+        + "</div>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Edad aproximada (meses, opcional): <input type='number' min='0' max='300' step='1' id='cap-compra-edad' inputmode='numeric' placeholder='ej. 18' style='" + est + "'></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>o fecha de nacimiento: <input type='date' id='cap-compra-nacimiento' style='" + est + "'></label></div>"
+        + "</div>"
+        + "<div style='display:flex; gap:10px; flex-wrap:wrap;'>"
+        + "<div style='flex:1; min-width:140px;'><label>Raza (opcional): <input id='cap-compra-raza' placeholder='ej. Gyr x Holstein' style='" + est + "'></label></div>"
+        + "<div style='flex:1; min-width:140px;'><label>Color / señas (opcional): <input id='cap-compra-color' placeholder='ej. Mosca, oreja cortada' style='" + est + "'></label></div>"
+        + "</div>"
+        + "<label>Observaciones / Guía de movilización: <input id='cap-notas' placeholder='ej. Guía ICA 1234, viene vacunada' style='" + est + "'></label>";
     } else if (tipo === "muerte") {
       h += "<label>Arete / Tag: <input id='cap-tag' placeholder='ej. 47' list='dl-tags' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
         + "<label>Causa Presunta: <input id='cap-causa' placeholder='ej. Mordedura de serpiente, timpanismo, descarte vejez' required style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>"
@@ -419,6 +446,9 @@
       titFoto = "Foto del Recibo / Planilla de Leche";
       hintFoto = "Foto del recibo de quincena o planilla donde anotan la leche diaria";
       txtBtnFoto = " Tomar o Subir Recibo / Hoja";
+    } else if (tipo === "compra") {
+      titFoto = "Foto del Animal Comprado";
+      hintFoto = "Foto del animal para reconocerlo (queda en su ficha), o de la guía o el recibo";
     } else if (tipo === "gasto") {
       titFoto = "Foto o PDF de la Factura / Recibo";
       hintFoto = "Foto de la factura, o el PDF que llegó al correo";

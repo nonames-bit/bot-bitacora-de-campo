@@ -2165,6 +2165,104 @@ class Database:
                              registrado_por=registrado_por)
         return cria
 
+    def registrar_compra(self, animal_tag, fecha=None, vendedor=None, precio=None,
+                         sexo=None, raza=None, fecha_nacimiento=None, color=None,
+                         potrero=None, peso_kg=None, notas=None, registrado_por=None) -> int:
+        """Compra de un animal (Registrar → Compra de animal): crea el animal
+        ACTIVO y guarda el movimiento COMPRA con su precio en un solo paso.
+        El precio sale en Finanzas como egreso "Compra de animales" y en el
+        costo del animal (ver resumen_finanzas y costeo_real), por eso no se
+        anota aparte en ``finanzas``. Con ``peso_kg`` queda su pesaje de
+        llegada.
+
+        El arete debe ser nuevo: si ya existe un animal con ese arete (activo,
+        vendido o muerto) se rechaza con ValueError, para no pisar la historia
+        de otro animal. La misma compra reenviada (mismo arete y fecha, por la
+        cola sin señal) devuelve el movimiento que ya existe."""
+        tag = str(animal_tag or "").strip()
+        if not tag:
+            raise ValueError("Falta el arete del animal comprado")
+        f = iso(fecha) or date.today().isoformat()
+        animal = self.get_animal(tag)
+        if animal is not None:
+            existente = self._id_si_ya_existe("movimientos", {
+                "animal_id": animal["id_animal"], "fecha": f, "tipo_movimiento": "COMPRA",
+            })
+            if existente:
+                return existente
+            estado = str(animal["estado"] or "sin estado").lower()
+            raise ValueError(f"Ya hay un animal con el arete {animal['tag']} ({estado}); "
+                             "use otro arete para el animal comprado")
+
+        p_num = None
+        if peso_kg not in (None, ""):
+            try:
+                p_num = float(peso_kg)
+            except (TypeError, ValueError):
+                p_num = None
+            if p_num is not None and p_num <= 0:
+                p_num = None
+        try:
+            precio_num = float(precio) if precio not in (None, "") else None
+        except (TypeError, ValueError):
+            precio_num = None
+        if precio_num is not None and precio_num < 0:
+            precio_num = None
+
+        vend = str(vendedor or "").strip() or None
+        nota_animal = f"Comprado el {f}" + (f" a {vend}" if vend else "")
+        if notas:
+            nota_animal += f" · {str(notas).strip()}"
+        sexo_txt = str(sexo or "").strip()
+        sexo_norm = ("Hembra" if sexo_txt.upper().startswith(("H", "F"))
+                     else "Macho" if sexo_txt.upper().startswith("M") else (sexo_txt or None))
+        self.registrar_animal(
+            tag, sexo=sexo_norm, raza=(str(raza).strip() or None) if raza else None,
+            fecha_nacimiento=fecha_nacimiento or None, color=(str(color).strip() or None) if color else None,
+            potrero=(str(potrero).strip() or None) if potrero else None,
+            estado="ACTIVO", notas=nota_animal,
+        )
+        notas_mov = []
+        if p_num:
+            notas_mov.append(f"Peso: {p_num:g} kg")
+        if notas:
+            notas_mov.append(str(notas).strip())
+        mid = self.registrar_movimiento(
+            animal_tag=tag, fecha=f, tipo_movimiento="COMPRA",
+            procedencia_destino=vend, precio=precio_num,
+            notas=" · ".join(notas_mov) or None, registrado_por=registrado_por,
+        )
+        if p_num:
+            self.registrar_pesaje(animal_tag=tag, fecha=f, peso_kg=p_num,
+                                  evento="PESAJE_COMPRA", registrado_por=registrado_por)
+        return mid
+
+    def _animal_solo_de_compra(self, animal_id: int) -> bool:
+        """True si el animal no tiene nada más que su compra (y el pesaje de
+        llegada): al deshacer esa compra se puede borrar el animal sin perder
+        historia. Cualquier otro registro, o crías suyas, lo conservan."""
+        if self.query_one("SELECT 1 AS ok FROM animales WHERE madre_id = ? OR padre_id = ? LIMIT 1",
+                          (animal_id, animal_id)):
+            return False
+        consultas = [
+            ("partos", "vaca_id = ? OR id_cria = ?", 2), ("servicios", "vaca_id = ?", 1),
+            ("celos", "vaca_id = ?", 1), ("diagnosticos_gestacion", "vaca_id = ?", 1),
+            ("muertes", "animal_id = ?", 1), ("tratamientos", "animal_id = ?", 1),
+            ("traslados", "animal_id = ?", 1), ("destetes", "animal_id = ?", 1),
+            ("secados", "animal_id = ?", 1), ("movimientos", "animal_id = ?", 1),
+            ("condicion_corporal", "animal_id = ?", 1), ("produccion_leche", "animal_id = ?", 1),
+            ("pesajes", "animal_id = ? AND COALESCE(evento, '') <> 'PESAJE_COMPRA'", 1),
+            ("finanzas", "animal_id = ?", 1),
+            ("lote_iatf_animales", "animal_id = ?", 1), ("pausas_ordeno", "animal_id = ?", 1),
+        ]
+        for tabla, cond, n in consultas:
+            try:
+                if self.query_one(f"SELECT 1 AS ok FROM {tabla} WHERE {cond} LIMIT 1", (animal_id,) * n):
+                    return False
+            except sqlite3.OperationalError:
+                continue
+        return True
+
     def registrar_finanza(self, fecha=None, tipo=None, categoria=None, concepto=None,
                           monto=0.0, litros=None, animal_tag=None, potrero=None,
                           contraparte=None, foto_ruta=None, notas=None,
@@ -2644,6 +2742,30 @@ class Database:
                 return {"ok": False, "error": f"Movimiento #{eid} no encontrado."}
             aid = fila["animal_id"]
             self.conn.execute("DELETE FROM movimientos WHERE id = ?", (eid,))
+            if aid and str(fila["tipo_movimiento"] or "").strip().upper() == "COMPRA":
+                # Deshacer una compra: el animal se creó con ella. Si no tiene
+                # nada más registrado, se borra para que no quede en el hato
+                # un animal que nunca llegó; si ya tiene historia, se deja.
+                if self._animal_solo_de_compra(aid):
+                    try:
+                        self.conn.execute("DELETE FROM pesajes WHERE animal_id = ? AND evento = 'PESAJE_COMPRA'", (aid,))
+                        for tabla_aux in ("consultas_animal", "alertas", "composicion_racial", "fotos"):
+                            try:
+                                self.conn.execute(f"DELETE FROM {tabla_aux} WHERE animal_id = ?", (aid,))
+                            except sqlite3.OperationalError:
+                                pass
+                        self.conn.execute("DELETE FROM animales WHERE id_animal = ?", (aid,))
+                    except sqlite3.IntegrityError:
+                        # Otra tabla lo sigue usando: el animal se queda.
+                        self.conn.commit()
+                        return {"ok": True, "tipo": "movimiento", "id": eid,
+                                "mensaje": f"Compra #{eid} eliminada. El animal sigue en el inventario porque ya tiene otros registros."}
+                    self.conn.commit()
+                    return {"ok": True, "tipo": "movimiento", "id": eid,
+                            "mensaje": f"Compra #{eid} eliminada y el animal comprado sale del inventario."}
+                self.conn.commit()
+                return {"ok": True, "tipo": "movimiento", "id": eid,
+                        "mensaje": f"Compra #{eid} eliminada. El animal sigue en el inventario porque ya tiene otros registros."}
             if aid:
                 self.conn.execute("UPDATE animales SET estado = 'ACTIVO' WHERE id_animal = ? AND estado IN ('VENDIDO', 'DESCARTE', 'HISTORICO')", (aid,))
             self.conn.commit()

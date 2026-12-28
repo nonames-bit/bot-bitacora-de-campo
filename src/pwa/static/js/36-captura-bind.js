@@ -110,7 +110,7 @@
       var ultPot = null;
       try { ultPot = localStorage.getItem("bitacora_ultimo_potrero"); } catch (ePot0) { ultPot = null; }
       if (ultPot) {
-        var idsPot = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig"];
+        var idsPot = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig", "cap-compra-potrero"];
         for (var ip = 0; ip < idsPot.length; ip++) {
           var inpPotDef = document.getElementById(idsPot[ip]);
           if (inpPotDef && !inpPotDef.value) {
@@ -173,7 +173,7 @@
         parto: "Parto", pesaje: "Pesaje", palpacion: "Tacto / Palpación", pajuela: "Stock Pajillas",
         nitrogeno: "Recarga Nitrógeno", tratamiento: "Tratamiento", traslado: "Traslado",
         destete: "Destete", secado: "Secado", celo: "Celo", servicio: "Servicio / IA",
-        leche: "Leche", venta: "Venta Animal", muerte: "Muerte / Baja", gasto: "Ingreso / Gasto", tarea: "Asignar Tarea"
+        leche: "Leche", compra: "Compra Animal", venta: "Venta Animal", muerte: "Muerte / Baja", gasto: "Ingreso / Gasto", tarea: "Asignar Tarea"
       };
       return noms[id] || id;
     }
@@ -616,6 +616,25 @@
         return h;
       }
 
+      if (_capTipo === "compra") {
+        var cPrecio = d["cap-compra-precio"] ? fmtMoneda(Number(d["cap-compra-precio"])) : "Sin precio";
+        var cNac = d["cap-compra-nacimiento"];
+        var cDatos = [d["cap-compra-sexo"], d["cap-compra-raza"], d["cap-compra-color"]].filter(Boolean).join(" · ");
+        h = "<div style='font-size:14px; font-weight:700; color:var(--texto); margin-bottom:8px;'>" + icon("receipt", 14) + "Compra de Animal</div>"
+          + "<div style='background:rgba(37,99,235,0.07); border-left:4px solid #2563eb; padding:10px 12px; border-radius:6px; margin-bottom:8px;'>"
+          + "<div style='font-size:14px;'>Arete nuevo: <b style='font-family:var(--font-mono); font-size:16px;'>" + esc(d["cap-compra-tag"] || "—") + "</b> · Fecha: <b>" + esc(fechaCorta(fechaR)) + "</b></div>"
+          + (cDatos ? "<div style='font-size:13px; margin-top:4px;'>" + esc(cDatos) + "</div>" : "")
+          + "<div style='font-size:13px; margin-top:2px;'>Precio: <b style='font-size:15px;'>" + esc(cPrecio) + "</b>"
+          + (d["cap-compra-peso"] ? (" · Peso al llegar: <b>" + esc(d["cap-compra-peso"]) + " kg</b>") : "") + "</div>"
+          + (d["cap-compra-vendedor"] ? "<div style='font-size:13px; margin-top:2px;'>Se le compró a: <b>" + esc(d["cap-compra-vendedor"]) + "</b></div>" : "")
+          + "<div style='font-size:13px; margin-top:2px;'>Potrero: <b>" + esc(d["cap-compra-potrero"] || "Sin potrero") + "</b>"
+          + (cNac ? (" · Nació: <b>" + esc(fechaCorta(cNac)) + "</b>" + (d["cap-compra-edad"] ? " (aprox.)" : "")) : "") + "</div>"
+          + "<div style='font-size:12px; color:var(--texto-suave); margin-top:4px;'><i>Entra al inventario como activo y el precio queda en Finanzas como compra de animales.</i></div>"
+          + "</div>";
+        if (d["cap-notas"]) h += "<div style='margin-top:4px; font-size:12px; font-style:italic;'>" + icon("chat", 12) + esc(d["cap-notas"]) + "</div>";
+        return h;
+      }
+
       var tagR = d["cap-tag"] || d["cap-cria-tag"] || d["cap-tarea-potrero"] || "—";
       h = "<b>" + esc(nombreTipoCap(_capTipo)) + "</b> · Objetivo: <b>" + esc(tagR) + "</b> · Fecha: <b>" + esc(fechaCorta(fechaR)) + "</b>";
       if (d["cap-cria-tag"] && d["cap-tag"]) {
@@ -715,6 +734,12 @@
         try { falt.focus(); } catch (eFoco) { /* noop */ }
         return false;
       }
+      if (_tipoCapturaActual === "compra" && _compraTagOcupado) {
+        mostrarToast("Ese arete ya existe: use otro para el animal comprado", "rojo");
+        var fTagC = document.getElementById("cap-compra-tag");
+        if (fTagC) { try { fTagC.focus(); } catch (eFocoC) { /* noop */ } }
+        return false;
+      }
       return true;
     }
 
@@ -730,6 +755,7 @@
       bindDesteteBusquedaCria();
       bindSecadoDesteteJuntos();
       bindVentaConCria();
+      bindCompraAnimal();
       bindTrasladoConCria();
       bindTipoEventoParto();
       bindSugerenciaTagCriaParto();
@@ -1527,6 +1553,73 @@
       fVaca.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(buscar, 600); });
     }
 
+    // Compra de animal: el arete tiene que ser nuevo. Se revisa mientras se
+    // escribe (con señal contra el servidor; sin señal contra la lista del
+    // hato guardada en el celular) y la edad aproximada llena la fecha de
+    // nacimiento contando hacia atrás desde la fecha de compra.
+    var _compraTagOcupado = false;
+    function bindCompraAnimal() {
+      _compraTagOcupado = false;
+      if (_tipoCapturaActual !== "compra") return;
+      var fTag = document.getElementById("cap-compra-tag");
+      var caja = document.getElementById("cap-compra-tag-estado");
+      var fEdad = document.getElementById("cap-compra-edad");
+      var fNac = document.getElementById("cap-compra-nacimiento");
+      var fFecha = document.getElementById("cap-fecha");
+      if (fTag && caja) {
+        var timer = null;
+        var pintar = function (ocupado, html) {
+          _compraTagOcupado = ocupado;
+          caja.innerHTML = html;
+        };
+        var libreHtml = function (tag, sinSenal) {
+          return "<div class='ra-linea ra-basico'>" + icon("checkCircle", 15) + "<span>Arete <b>" + esc(tag) + "</b> libre: se crea como animal nuevo."
+            + (sinSenal ? " <span class='ra-suave'>(Sin señal: se confirma al enviar.)</span>" : "") + "</span></div>";
+        };
+        var ocupadoHtml = function (tag, estado) {
+          return "<div class='ra-linea ra-alerta'>" + icon("alertTriangle", 15) + "<span>Ya hay un animal con el arete <b>" + esc(tag) + "</b>"
+            + (estado ? " (" + esc(String(estado).toLowerCase()) + ")" : "") + ". Use otro arete para el animal comprado.</span></div>";
+        };
+        var revisar = function () {
+          var tag = fTag.value.trim();
+          if (!tag) { pintar(false, ""); return; }
+          var sinSenal = function () {
+            _hatoBasico(function (m) {
+              if (fTag.value.trim() !== tag) return;
+              var a = m && m[tag.toUpperCase()];
+              if (a) pintar(true, ocupadoHtml(a.tag || tag, a.estado || "activo"));
+              else pintar(false, libreHtml(tag, true));
+            });
+          };
+          if (navigator.onLine === false) { sinSenal(); return; }
+          fetch("/api/animal/" + encodeURIComponent(tag) + "/resumen")
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+            .then(function (res) {
+              if (fTag.value.trim() !== tag) return;
+              var d = res.d || {};
+              if (!res.ok || d._offline) { sinSenal(); return; }
+              if (d.existe) pintar(true, ocupadoHtml(d.tag || tag, d.estado || "activo"));
+              else pintar(false, libreHtml(tag, false));
+            })
+            .catch(function () { if (fTag.value.trim() === tag) sinSenal(); });
+        };
+        fTag.addEventListener("input", function () { _compraTagOcupado = false; clearTimeout(timer); timer = setTimeout(revisar, 600); });
+        fTag.addEventListener("change", function () { clearTimeout(timer); revisar(); });
+      }
+      if (fEdad && fNac) {
+        var desdeEdad = function () {
+          var meses = parseInt(fEdad.value, 10);
+          if (isNaN(meses) || meses < 0) return;
+          var base = new Date(((fFecha && fFecha.value) || new Date().toISOString().slice(0, 10)) + "T12:00:00");
+          base.setMonth(base.getMonth() - meses);
+          fNac.value = base.toISOString().slice(0, 10);
+        };
+        fEdad.addEventListener("input", desdeEdad);
+        if (fFecha) fFecha.addEventListener("change", function () { if (fEdad.value) desdeEdad(); });
+        fNac.addEventListener("input", function () { fEdad.value = ""; });
+      }
+    }
+
     // Traslado con cría: al mover una vaca parida que tiene su cría al pie
     // (sin destetar y la madre sin secar), aparece "¿Mover también la cría?"
     // (Jaime, 2026-12-27: "si se mueve una vaca parida a otro potrero debería
@@ -1768,7 +1861,7 @@
       });
     });
 
-    var TIPOS_CON_AVISO = ["parto", "celo", "servicio", "palpacion", "pesaje", "secado", "venta"];
+    var TIPOS_CON_AVISO = ["parto", "celo", "servicio", "palpacion", "pesaje", "secado", "venta", "compra"];
     function verificarAntesDeGuardar(tipo, payload, fecha) {
       return new Promise(function (resolve) {
         var listo = false;
@@ -1928,6 +2021,21 @@
             payload.precio_cria = parseFloat(q("#cap-venta-precio-cria") && q("#cap-venta-precio-cria").value) || null;
             if (_criaVenta) payload.cria_tag = _criaVenta;
           }
+        } else if (_tipoCapturaActual === "compra") {
+          payload.animal_tag = (q("#cap-compra-tag") && q("#cap-compra-tag").value || "").trim();
+          payload.sexo = (q("#cap-compra-sexo") && q("#cap-compra-sexo").value) || null;
+          payload.precio = parseFloat(q("#cap-compra-precio") && q("#cap-compra-precio").value) || null;
+          payload.vendedor = (q("#cap-compra-vendedor") && q("#cap-compra-vendedor").value || "").trim() || null;
+          payload.peso_kg = parseFloat(q("#cap-compra-peso") && q("#cap-compra-peso").value) || null;
+          payload.potrero = (q("#cap-compra-potrero") && q("#cap-compra-potrero").value || "").trim() || null;
+          payload.fecha_nacimiento = (q("#cap-compra-nacimiento") && q("#cap-compra-nacimiento").value) || null;
+          payload.raza = (q("#cap-compra-raza") && q("#cap-compra-raza").value || "").trim() || null;
+          payload.color = (q("#cap-compra-color") && q("#cap-compra-color").value || "").trim() || null;
+          var notasCompra = (q("#cap-notas") && q("#cap-notas").value || "").trim();
+          if (payload.fecha_nacimiento && q("#cap-compra-edad") && q("#cap-compra-edad").value) {
+            notasCompra = ("Edad al comprar: unos " + q("#cap-compra-edad").value + " meses (nacimiento aproximado)" + (notasCompra ? " · " + notasCompra : ""));
+          }
+          payload.notas = notasCompra || null;
         } else if (_tipoCapturaActual === "muerte") {
           payload.animal_tag = (q("#cap-tag") && q("#cap-tag").value || "").trim();
           payload.causa_presunta = (q("#cap-causa") && q("#cap-causa").value) || null;
@@ -2053,7 +2161,7 @@
           vibrarConfirmacion();
           // BLOQUE 4: persistir defaults inteligentes (potrero + tag).
           try {
-            var potsG = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig"];
+            var potsG = ["cap-pot-dest", "cap-fin-potrero", "cap-pot-cria", "cap-pot-madre", "cap-pot-orig", "cap-compra-potrero"];
             for (var ig = 0; ig < potsG.length; ig++) {
               var inpG = q("#" + potsG[ig]);
               if (inpG && (inpG.value || "").trim()) { localStorage.setItem("bitacora_ultimo_potrero", inpG.value.trim()); break; }
