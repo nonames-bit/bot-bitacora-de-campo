@@ -421,8 +421,7 @@
       if (selPara && window.__integrantesEquipo && !selPara.value) poblarIntegrantesEnSelect(selPara, "");
       var inpF = document.getElementById("modal-tarea-fecha");
       if (inpF && !inpF.value) {
-        var hoy = new Date();
-        inpF.value = hoy.toISOString().slice(0, 10);
+        inpF.value = hoyLocalISO();
       }
       modalTarea.style.display = "flex";
       setTimeout(function () {

@@ -131,7 +131,7 @@
         }
       }
       var fFechaDef = document.getElementById("cap-fecha");
-      if (fFechaDef && !fFechaDef.value) fFechaDef.value = new Date().toISOString().slice(0, 10);
+      if (fFechaDef && !fFechaDef.value) fFechaDef.value = hoyLocalISO();
 
       // Inseminador y Palpador por defecto: usuario en sesión si el campo está presente y vacío
       // El último que se anotó en este celular; el inseminador, si no hay,
@@ -189,7 +189,7 @@
       function calcularFep() {
         if (!fFep) return;
         var dias = parseInt(fDias ? fDias.value : 0, 10);
-        var fStr = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fStr = (fFecha && fFecha.value) || hoyLocalISO();
         if (!isNaN(dias) && dias > 0 && dias <= 290) {
           var fDate = new Date(fStr + "T12:00:00");
           var diasFaltan = 283 - dias;
@@ -221,7 +221,7 @@
       function calcularProx() {
         if (!fProx) return;
         var intD = parseInt(fInterv ? fInterv.value : 21, 10);
-        var fStr = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fStr = (fFecha && fFecha.value) || hoyLocalISO();
         if (!isNaN(intD) && intD > 0) {
           var fDate = new Date(fStr + "T12:00:00");
           var proxDate = new Date(fDate.getTime() + (intD * 86400000));
@@ -343,7 +343,7 @@
 
       function consultarSugerenciaPadre() {
         var vaca = (fMadre.value || "").trim();
-        var fecha = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fecha = (fFecha && fFecha.value) || hoyLocalISO();
         if (!vaca) {
           if (hintToro) hintToro.innerHTML = "";
           return;
@@ -436,7 +436,7 @@
     // Paso 3: resumen legible y estructurado antes de guardar.
     function resumenCapHtml() {
       var d = recolectarCapDatos();
-      var fechaR = d["cap-fecha"] || new Date().toISOString().slice(0, 10);
+      var fechaR = d["cap-fecha"] || hoyLocalISO();
       var h = "";
 
       if (_capTipo === "parto") {
@@ -1007,7 +1007,7 @@
                 } catch (ex) { /* noop */ }
               }
             }
-            if (!ultimaFecha) ultimaFecha = new Date().toISOString().slice(0, 10);
+            if (!ultimaFecha) ultimaFecha = hoyLocalISO();
 
             var tr = document.createElement("tr");
             tr.className = "ia-fila-dia";
@@ -1292,7 +1292,7 @@
           }
           if (previewIa) previewIa.style.display = "none";
 
-          var fechaRef = (q("#cap-fecha") && q("#cap-fecha").value) || new Date().toISOString().slice(0, 10);
+          var fechaRef = (q("#cap-fecha") && q("#cap-fecha").value) || hoyLocalISO();
           var url = esGasto ? "/api/finanzas/analizar-factura" : "/api/leche/analizar-recibo";
           fetch(url, {
             method: "POST",
@@ -1610,7 +1610,7 @@
         var desdeEdad = function () {
           var meses = parseInt(fEdad.value, 10);
           if (isNaN(meses) || meses < 0) return;
-          var base = new Date(((fFecha && fFecha.value) || new Date().toISOString().slice(0, 10)) + "T12:00:00");
+          var base = new Date(((fFecha && fFecha.value) || hoyLocalISO()) + "T12:00:00");
           base.setMonth(base.getMonth() - meses);
           fNac.value = base.toISOString().slice(0, 10);
         };
@@ -1745,7 +1745,7 @@
           if (hint) hint.innerHTML = "";
           return null;
         }
-        var fecha = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fecha = (fFecha && fFecha.value) || hoyLocalISO();
         var anoStr = fecha.split("-")[0] || String(new Date().getFullYear());
         var digitoAno = anoStr.slice(-1); // e.g. 2026 -> "6"
         var sug = madre + "-" + digitoAno;
@@ -1897,7 +1897,7 @@
     if (form) {
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        var fecha = (q("#cap-fecha") && q("#cap-fecha").value) || new Date().toISOString().slice(0, 10);
+        var fecha = (q("#cap-fecha") && q("#cap-fecha").value) || hoyLocalISO();
 
         var chkTrasladoMasivo = document.getElementById("cap-trasl-masivo");
         if (_tipoCapturaActual === "traslado" && chkTrasladoMasivo && chkTrasladoMasivo.checked) {
@@ -2132,7 +2132,7 @@
             if (!enRevision && _tipoCapturaActual === "parto" && (!payload.tipo_evento || payload.tipo_evento === "PARTO" || payload.tipo_evento === "GEMELAR")
                 && !(payload.tipo_evento === "PARTO" && payload.estado_cria === "MUERTO")) {
               var vMadre = payload.vaca_tag || "";
-              var fParto = fecha || new Date().toISOString().slice(0, 10);
+              var fParto = fecha || hoyLocalISO();
               var potMadre = payload.potrero_madre || "";
               var crSexo = payload.sexo_cria || "";
               feed.innerHTML += "<div style='margin-top:10px; padding:10px; background:var(--superficie); border-radius:8px; border:1px solid var(--borde); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;'>"

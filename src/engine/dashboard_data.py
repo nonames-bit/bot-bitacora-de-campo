@@ -560,6 +560,39 @@ GRUPOS_EVENTOS = {
     "ORDENO": ("PAUSA_ORDENO", "REANUDAR_ORDENO"),
 }
 
+# Traslados de a uno (lo que lee el asistente y cuenta animal por animal).
+_SQL_TRASLADOS_UNO = """SELECT 'TRASLADO' AS tipo, t.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
+                   '' AS detalle_tag,
+                   '' AS detalle_label,
+                   COALESCE(po.nombre, po.codigo, 'Origen') || ' ➔ ' || COALESCE(pd.nombre, pd.codigo, 'Destino') AS descripcion,
+                   COALESCE(t.motivo, '') AS notas, t.id AS id
+            FROM traslados t
+            JOIN animales a ON a.id_animal = t.animal_id
+            LEFT JOIN potreros po ON po.id = t.potrero_origen
+            LEFT JOIN potreros pd ON pd.id = t.potrero_destino"""
+
+# Traslados agrupados por lote (Tablero y buscador de eventos): los que se
+# movieron el mismo día, del mismo potrero al mismo potrero, por la misma
+# persona y con el mismo motivo salen en UN renglón. Ej. "mover todo el
+# potrero" guarda un traslado por animal (92 renglones) y tapaba los demás
+# eventos. Un renglón de lote lleva tag vacío, los aretes separados por
+# espacio en detalle_tag (así el buscador por arete lo encuentra),
+# detalle_label = 'LOTE:<n>' e id = el traslado más nuevo del lote (con él
+# se ubica el lote para deshacerlo, ver Database.traslados_del_lote).
+_SQL_TRASLADOS_LOTE = """SELECT 'TRASLADO' AS tipo, t.fecha AS fecha,
+                   CASE WHEN COUNT(*) = 1 THEN MIN(a.tag) ELSE '' END AS tag,
+                   CASE WHEN COUNT(*) = 1 THEN MIN(a.nombre) END AS nombre,
+                   CASE WHEN COUNT(*) = 1 THEN '' ELSE GROUP_CONCAT(a.tag, ' ') END AS detalle_tag,
+                   CASE WHEN COUNT(*) = 1 THEN '' ELSE 'LOTE:' || COUNT(*) END AS detalle_label,
+                   COALESCE(MIN(po.nombre), MIN(po.codigo), 'Origen') || ' ➔ ' || COALESCE(MIN(pd.nombre), MIN(pd.codigo), 'Destino') AS descripcion,
+                   COALESCE(t.motivo, '') AS notas, MAX(t.id) AS id
+            FROM traslados t
+            JOIN animales a ON a.id_animal = t.animal_id
+            LEFT JOIN potreros po ON po.id = t.potrero_origen
+            LEFT JOIN potreros pd ON pd.id = t.potrero_destino
+            GROUP BY t.fecha, t.potrero_origen, t.potrero_destino,
+                     COALESCE(CAST(t.registrado_por AS TEXT), ''), COALESCE(t.motivo, '')"""
+
 _SQL_EVENTOS_UNION = """
             SELECT COALESCE(p.tipo_evento, 'PARTO') AS tipo,
                    p.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
@@ -671,15 +704,7 @@ _SQL_EVENTOS_UNION = """
 
             UNION ALL
 
-            SELECT 'TRASLADO' AS tipo, t.fecha AS fecha, a.tag AS tag, a.nombre AS nombre,
-                   '' AS detalle_tag,
-                   '' AS detalle_label,
-                   COALESCE(po.nombre, po.codigo, 'Origen') || ' ➔ ' || COALESCE(pd.nombre, pd.codigo, 'Destino') AS descripcion,
-                   COALESCE(t.motivo, '') AS notas, t.id AS id
-            FROM traslados t
-            JOIN animales a ON a.id_animal = t.animal_id
-            LEFT JOIN potreros po ON po.id = t.potrero_origen
-            LEFT JOIN potreros pd ON pd.id = t.potrero_destino
+            __TRASLADOS__
 
             UNION ALL
 
@@ -824,6 +849,7 @@ def eventos_finca(
     hasta: Optional[str] = None,
     limite: int = 50,
     offset: int = 0,
+    agrupar_lotes: bool = False,
 ) -> list[dict]:
     """Eventos de campo (partos, muertes, ventas, traslados...) del más
     reciente al más viejo. Consulta histórica: incluye animales vendidos o
@@ -831,8 +857,11 @@ def eventos_finca(
 
     ``tipo`` es una clave de ``GRUPOS_EVENTOS``; ``q`` busca en arete,
     nombre, cría/madre, detalle y notas; ``desde``/``hasta`` en ISO.
+    ``agrupar_lotes`` junta en un renglón los traslados del mismo lote
+    (ver _SQL_TRASLADOS_LOTE); sin él sale un renglón por animal.
     """
-    sql = "SELECT * FROM (" + _SQL_EVENTOS_UNION
+    traslados = _SQL_TRASLADOS_LOTE if agrupar_lotes else _SQL_TRASLADOS_UNO
+    sql = "SELECT * FROM (" + _SQL_EVENTOS_UNION.replace("__TRASLADOS__", traslados)
     if db.query_one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'pausas_ordeno'") is not None:
         sql += _SQL_EVENTOS_PAUSAS
     sql += ")\nWHERE fecha IS NOT NULL AND TRIM(fecha) != ''"
@@ -966,7 +995,7 @@ def conteos_tablero(db: Database, potrero: Optional[str] = None) -> dict:
         por_potrero = []
 
     try:
-        eventos_recientes = eventos_finca(db, limite=LIMITE_EVENTOS_TABLERO)
+        eventos_recientes = eventos_finca(db, limite=LIMITE_EVENTOS_TABLERO, agrupar_lotes=True)
     except Exception as e:
         logger.error("seccion eventos_recientes fallo", exc_info=True)
         errores["eventos_recientes"] = str(e)

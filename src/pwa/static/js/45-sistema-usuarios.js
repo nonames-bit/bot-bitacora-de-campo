@@ -674,7 +674,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
-    a.download = (nombreArchivo || "export_ganaderia_ja") + "_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.download = (nombreArchivo || "export_ganaderia_ja") + "_" + hoyLocalISO() + ".csv";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

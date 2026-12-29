@@ -56,7 +56,7 @@
     if (overlay) overlay.remove();
 
     var prots = (protocolos && protocolos.length) ? protocolos : (window.__protocolosIatf || []);
-    var hoyFmt = new Date().toISOString().slice(0, 10);
+    var hoyFmt = hoyLocalISO();
 
     var optsProt = prots.map(function (p) {
       return "<option value='" + p.id + "'>" + esc(p.nombre) + " (" + esc(p.categoria) + " - " + p.duracion_dias + "d)</option>";
@@ -286,7 +286,7 @@
       if (Number(lotes[i].id) === Number(loteId)) { lote = lotes[i]; break; }
     }
 
-    var hoyFmt = new Date().toISOString().slice(0, 10);
+    var hoyFmt = hoyLocalISO();
     var nHembras = lote ? (lote.animales_activos || lote.total_animales || 0) : 0;
 
     var html = "<div id='iatf-inseminar-modal' class='modal-overlay'>"

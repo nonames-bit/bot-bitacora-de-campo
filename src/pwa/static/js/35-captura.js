@@ -179,7 +179,7 @@
   }
 
   function camposHtmlCaptura(tipo) {
-    var hoy = new Date().toISOString().slice(0, 10);
+    var hoy = hoyLocalISO();
     var h = "<label>Fecha del evento: <input type='date' id='cap-fecha' value='" + hoy + "' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
 
     if (tipo === "parto") {

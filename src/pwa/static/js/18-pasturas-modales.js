@@ -930,7 +930,7 @@
     h += "<button type='button' class='tema-btn' id='btn-hacer-control'" + (vacas.length ? "" : " disabled") + ">"
       + "Hacer control (" + vacas.length + " vacas en ordeño)</button>";
     h += "<div id='control-captura' hidden style='margin-top:10px;'>"
-      + "<label style='font-size:13px;'>Fecha del control <input type='date' id='control-fecha' value='" + new Date().toISOString().slice(0, 10) + "'></label>"
+      + "<label style='font-size:13px;'>Fecha del control <input type='date' id='control-fecha' value='" + hoyLocalISO() + "'></label>"
       + "<p style='font-size:12px; color:var(--texto-suave); margin:6px 0;'>Litros por vaca. Deje vacío si no se ordeñó.</p>";
     var porPot = {}, pots = [];
     vacas.forEach(function (v) { if (!porPot[v.potrero]) { porPot[v.potrero] = []; pots.push(v.potrero); } porPot[v.potrero].push(v); });

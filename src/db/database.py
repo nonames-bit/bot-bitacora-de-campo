@@ -1654,6 +1654,22 @@ class Database:
             self.execute("UPDATE animales SET potrero_id = ? WHERE id_animal = ?", (destino, animal_id))
         return tid
 
+    def traslados_del_lote(self, traslado_id) -> list[int]:
+        """Ids de los traslados del mismo lote que ``traslado_id``: misma
+        fecha, mismo origen y destino, misma persona y mismo motivo (la misma
+        regla con que Últimos eventos los junta en un renglón)."""
+        fila = self.query_one("SELECT * FROM traslados WHERE id = ?", (traslado_id,))
+        if not fila:
+            return []
+        filas = self.query(
+            "SELECT id FROM traslados WHERE fecha IS ? AND potrero_origen IS ? AND potrero_destino IS ?"
+            " AND COALESCE(CAST(registrado_por AS TEXT), '') = COALESCE(CAST(? AS TEXT), '')"
+            " AND COALESCE(motivo, '') = COALESCE(?, '') ORDER BY id DESC",
+            (fila["fecha"], fila["potrero_origen"], fila["potrero_destino"],
+             fila["registrado_por"], fila["motivo"]),
+        )
+        return [int(f["id"]) for f in filas]
+
     def trasladar_vaca_con_cria(self, vaca_tag, fecha=None, lote=None,
                                 potrero_origen=None, potrero_destino=None,
                                 motivo=None, cria_tag=None,
@@ -2684,6 +2700,16 @@ class Database:
             self.conn.execute("DELETE FROM tratamientos WHERE id = ?", (eid,))
             self.conn.commit()
             return {"ok": True, "tipo": "tratamiento", "id": eid, "mensaje": f"Tratamiento #{eid} eliminado correctamente."}
+
+        elif t == "traslado_lote":
+            # Deshacer un lote entero (renglón agrupado de Últimos eventos).
+            ids = self.traslados_del_lote(eid)
+            if not ids:
+                return {"ok": False, "error": f"Traslado #{eid} no encontrado."}
+            for tid in ids:
+                self.eliminar_evento("traslado", tid, user_id=user_id)
+            return {"ok": True, "tipo": "traslado_lote", "id": eid, "borrados": len(ids),
+                    "mensaje": f"Traslado de {len(ids)} animales eliminado y potreros restaurados."}
 
         elif t in ("traslado", "traslados"):
             fila = self.query_one("SELECT * FROM traslados WHERE id = ?", (eid,))

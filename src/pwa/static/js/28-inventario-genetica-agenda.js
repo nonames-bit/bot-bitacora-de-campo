@@ -461,7 +461,7 @@
     // Solo el dueño y el administrador asignan tareas; el operario solo ve y
     // completa las suyas (Jaime, 2026-10-10; el servidor también lo exige).
     var esOp = ((window.__usuarioActual && window.__usuarioActual.rol) || d.rol || "").toUpperCase() === "TRABAJADOR";
-    var hoyIso = new Date().toISOString().slice(0, 10);
+    var hoyIso = hoyLocalISO();
     if (!esOp) h += "<div class='card' style='padding:14px 16px; margin:10px 0 16px; border-left:4px solid var(--verde-marca);'>"
       + "<b style='font-size:14px; display:flex; align-items:center; gap:6px;'>" + icon("plus", 14) + "Nueva Tarea / Evento Asignado</b>"
       + "<p class='aviso' style='margin:4px 0 10px; font-size:12px;'>Escoja a la persona del equipo. Le llega aviso al celular y la ve en \"Mis tareas\" al abrir Registrar; la marca hecha con foto.</p>"
