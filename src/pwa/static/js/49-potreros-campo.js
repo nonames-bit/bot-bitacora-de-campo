@@ -36,7 +36,7 @@
   }
 
   function _potClaveMarcas() {
-    return "potreros_marcas_" + new Date().toISOString().slice(0, 10);
+    return "potreros_marcas_" + hoyLocalISO();
   }
   function _potLeerMarcas() {
     try {
@@ -149,7 +149,7 @@
       ? "Faltan " + faltantes.length + ": " + faltantes.slice(0, 12).join(", ") + (faltantes.length > 12 ? "…" : "") + ".\n¿Guardar el conteo así?"
       : "Están todos (" + p.total + "). ¿Guardar el conteo?";
     if (!confirm(pregunta)) return;
-    var fecha = new Date().toISOString().slice(0, 10);
+    var fecha = hoyLocalISO();
     var hora = _potHoraAhora();
     var nombreUsuario = (window.__usuarioActual && window.__usuarioActual.nombre) || "";
     var sinSenal = navigator.onLine === false;

@@ -67,7 +67,7 @@ def registrar(app, ctx, h):
         try:
             # Se pide uno de más para saber si hay otra página.
             filas = eventos_finca(db, tipo=tipo, q=q, desde=desde, hasta=hasta,
-                                  limite=limite + 1, offset=offset)
+                                  limite=limite + 1, offset=offset, agrupar_lotes=True)
         except Exception:
             logger.exception("api_eventos_finca fallo")
             return _error_interno(500)

@@ -16,6 +16,16 @@
   // PARTO_HEADS/DESTETE_ICON solo se usan vía icon(), por eso quedan
   // encapsuladas en JA sin alias local.
   var esc = window.JA.esc;
+  // Fecha de HOY en la hora del celular (Colombia), "AAAA-MM-DD".
+  // new Date().toISOString() da la fecha en UTC: después de las 7 p. m. ya
+  // era "mañana" y los registros quedaban con la fecha del día siguiente.
+  function fechaLocalISO(d) {
+    d = d || new Date();
+    var m = d.getMonth() + 1, dia = d.getDate();
+    return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (dia < 10 ? "0" : "") + dia;
+  }
+  function hoyLocalISO() { return fechaLocalISO(new Date()); }
+  window.hoyLocalISO = hoyLocalISO;
   // Permite solo <b> y <br> después de escapar. Cualquier otra etiqueta queda texto.
   // Condición corporal: una sola escala 1 a 5 (en medios puntos) para toda
   // la app. Antes cada formulario traía sólo 2.0–4.0 aunque decía "1-5".
@@ -846,8 +856,37 @@
     });
     return h + "</table></div>";
   }
+  function filaLoteTraslado(ev, esOwner, filaOculta, chipHtml) {
+    var n = parseInt(String(ev.detalle_label).slice(5), 10) || 0;
+    var aretes = String(ev.detalle_tag || "").split(" ").filter(Boolean).sort(function (a, b) {
+      return a.localeCompare(b, "es", { numeric: true });
+    });
+    var lista = aretes.map(function (t) {
+      return "<a href='#' class='ficha-link chip gris' data-ir-ficha=\"" + esc(t) + "\" style='font-size:12px; padding:3px 8px; font-weight:700; text-decoration:none;'>" + esc(t) + "</a>";
+    }).join("");
+    var animalHtml = "<div style='display:flex; align-items:center; gap:5px; font-size:13.5px; font-weight:bold;'>" + icon("cow", 15) + "<span>" + n + " animales</span></div>"
+      + "<details class='lote-aretes' style='margin-top:4px;'><summary style='cursor:pointer; font-size:12.5px; color:var(--acento, inherit); font-weight:600; padding:4px 0;'>Ver los aretes</summary>"
+      + "<div style='display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;'>" + lista + "</div></details>";
+    var descHtml = "<b>" + esc(ev.descripcion || "") + "</b>";
+    if (ev.notas && String(ev.notas).trim()) {
+      descHtml += "<div style='font-size:11.5px; color:var(--texto-suave); margin-top:2px;'>" + esc(ev.notas) + "</div>";
+    }
+    var btnBorrar = (esOwner && ev.id)
+      ? ("<td style='text-align:center;'>" + renderBtnEliminar("traslado_lote", ev.id, "Traslado de " + n + " animales: " + (ev.descripcion || "") + " (" + fechaCorta(ev.fecha) + "). Cada animal vuelve a su potrero anterior") + "</td>")
+      : (esOwner ? "<td></td>" : "");
+    return "<tr" + (filaOculta ? " class='fila-evento-extra' style='display:none'" : "") + ">"
+      + "<td data-label='Evento'>" + chipHtml + "</td>"
+      + "<td data-label='Fecha'><b style='font-family:var(--font-mono); font-size:12px;'>" + esc(fechaCorta(ev.fecha)) + "</b></td>"
+      + "<td data-label='Animal'>" + animalHtml + "</td>"
+      + "<td data-label='Detalle'>" + descHtml + "</td>"
+      + btnBorrar
+      + "</tr>";
+  }
   function filaEventoTablero(ev, esOwner, filaOculta) {
     var tipo = String(ev.tipo || "").toUpperCase();
+    // Traslado de lote: el servidor junta en un renglón los animales que se
+    // movieron juntos (mismo día, mismo origen y destino, misma persona).
+    var esLote = tipo === "TRASLADO" && String(ev.detalle_label || "").indexOf("LOTE:") === 0;
     var chipHtml = "";
     if (tipo === "PARTO") {
       chipHtml = "<span class='chip verde' style='font-weight:700;'>" + icon("cowCalf", 13) + " Parto</span>";
@@ -862,7 +901,7 @@
     } else if (tipo === "VENTA" || tipo === "DESCARTE" || tipo === "COMPRA") {
       chipHtml = "<span class='chip ambar' style='font-weight:700;'>" + icon("truck", 13) + " " + esc(tipo) + "</span>";
     } else if (tipo === "TRASLADO") {
-      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("grass", 13) + " Traslado</span>";
+      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("grass", 13) + (esLote ? " Traslado de lote" : " Traslado") + "</span>";
     } else if (tipo === "DESTETE") {
       chipHtml = "<span class='chip verde' style='font-weight:700;'>" + icon("destete", 13) + " Destete</span>";
     } else if (tipo === "SECADO") {
@@ -894,6 +933,8 @@
     } else {
       chipHtml = "<span class='chip gris'>" + esc(tipo) + "</span>";
     }
+
+    if (esLote) return filaLoteTraslado(ev, esOwner, filaOculta, chipHtml);
 
     var nomHtml = ev.nombre ? (" <small style='color:var(--texto-suave); font-weight:normal;'>(" + esc(ev.nombre) + ")</small>") : "";
     var esCria = (ev.detalle_label === "Madre");
@@ -1178,7 +1219,7 @@
   }
 
   function enviarEventoLt(tipo, payload) {
-    var fecha = new Date().toISOString().slice(0, 10);
+    var fecha = hoyLocalISO();
     var idLocal = nuevoIdLocal();
     if (navigator.onLine === false) return encolarOffline(tipo, payload, fecha, idLocal);
     return fetchConLimite("/api/sync", {
@@ -2148,7 +2189,7 @@
       + "</div>"
       + "</div>" + erroresHtml(d);
     // Alta operativa directa (misma tabla que Telegram/Captura vía POST /api/sanidad/tratamiento).
-    var hoySan = new Date().toISOString().slice(0, 10);
+    var hoySan = hoyLocalISO();
     h += "<div class='card' style='padding:12px 14px; margin-bottom:12px; border-left:4px solid var(--verde-marca);'>"
       + "<b>" + icon("syringe", 14) + " Registrar tratamiento</b>"
       + "<div style='font-size:12px; color:var(--texto-suave); margin:2px 0 8px;'>Solo animales ACTIVOS. Calcula solo el retiro (leche/carne) con días restantes.</div>"
@@ -3417,7 +3458,7 @@
     h += "<button type='button' class='tema-btn' id='btn-hacer-control'" + (vacas.length ? "" : " disabled") + ">"
       + "Hacer control (" + vacas.length + " vacas en ordeño)</button>";
     h += "<div id='control-captura' hidden style='margin-top:10px;'>"
-      + "<label style='font-size:13px;'>Fecha del control <input type='date' id='control-fecha' value='" + new Date().toISOString().slice(0, 10) + "'></label>"
+      + "<label style='font-size:13px;'>Fecha del control <input type='date' id='control-fecha' value='" + hoyLocalISO() + "'></label>"
       + "<p style='font-size:12px; color:var(--texto-suave); margin:6px 0;'>Litros por vaca. Deje vacío si no se ordeñó.</p>";
     var porPot = {}, pots = [];
     vacas.forEach(function (v) { if (!porPot[v.potrero]) { porPot[v.potrero] = []; pots.push(v.potrero); } porPot[v.potrero].push(v); });
@@ -4730,7 +4771,7 @@
     if (overlay) overlay.remove();
 
     var prots = (protocolos && protocolos.length) ? protocolos : (window.__protocolosIatf || []);
-    var hoyFmt = new Date().toISOString().slice(0, 10);
+    var hoyFmt = hoyLocalISO();
 
     var optsProt = prots.map(function (p) {
       return "<option value='" + p.id + "'>" + esc(p.nombre) + " (" + esc(p.categoria) + " - " + p.duracion_dias + "d)</option>";
@@ -4960,7 +5001,7 @@
       if (Number(lotes[i].id) === Number(loteId)) { lote = lotes[i]; break; }
     }
 
-    var hoyFmt = new Date().toISOString().slice(0, 10);
+    var hoyFmt = hoyLocalISO();
     var nHembras = lote ? (lote.animales_activos || lote.total_animales || 0) : 0;
 
     var html = "<div id='iatf-inseminar-modal' class='modal-overlay'>"
@@ -6142,7 +6183,7 @@
     // Solo el dueño y el administrador asignan tareas; el operario solo ve y
     // completa las suyas (Jaime, 2026-10-10; el servidor también lo exige).
     var esOp = ((window.__usuarioActual && window.__usuarioActual.rol) || d.rol || "").toUpperCase() === "TRABAJADOR";
-    var hoyIso = new Date().toISOString().slice(0, 10);
+    var hoyIso = hoyLocalISO();
     if (!esOp) h += "<div class='card' style='padding:14px 16px; margin:10px 0 16px; border-left:4px solid var(--verde-marca);'>"
       + "<b style='font-size:14px; display:flex; align-items:center; gap:6px;'>" + icon("plus", 14) + "Nueva Tarea / Evento Asignado</b>"
       + "<p class='aviso' style='margin:4px 0 10px; font-size:12px;'>Escoja a la persona del equipo. Le llega aviso al celular y la ve en \"Mis tareas\" al abrir Registrar; la marca hecha con foto.</p>"
@@ -6733,8 +6774,7 @@
       if (selPara && window.__integrantesEquipo && !selPara.value) poblarIntegrantesEnSelect(selPara, "");
       var inpF = document.getElementById("modal-tarea-fecha");
       if (inpF && !inpF.value) {
-        var hoy = new Date();
-        inpF.value = hoy.toISOString().slice(0, 10);
+        inpF.value = hoyLocalISO();
       }
       modalTarea.style.display = "flex";
       setTimeout(function () {
@@ -7571,7 +7611,7 @@
   }
 
   function camposHtmlCaptura(tipo) {
-    var hoy = new Date().toISOString().slice(0, 10);
+    var hoy = hoyLocalISO();
     var h = "<label>Fecha del evento: <input type='date' id='cap-fecha' value='" + hoy + "' style='width:100%; padding:8px; border-radius:6px; border:1px solid var(--borde-fuerte);'></label>";
 
     if (tipo === "parto") {
@@ -8070,7 +8110,7 @@
         }
       }
       var fFechaDef = document.getElementById("cap-fecha");
-      if (fFechaDef && !fFechaDef.value) fFechaDef.value = new Date().toISOString().slice(0, 10);
+      if (fFechaDef && !fFechaDef.value) fFechaDef.value = hoyLocalISO();
 
       // Inseminador y Palpador por defecto: usuario en sesión si el campo está presente y vacío
       // El último que se anotó en este celular; el inseminador, si no hay,
@@ -8128,7 +8168,7 @@
       function calcularFep() {
         if (!fFep) return;
         var dias = parseInt(fDias ? fDias.value : 0, 10);
-        var fStr = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fStr = (fFecha && fFecha.value) || hoyLocalISO();
         if (!isNaN(dias) && dias > 0 && dias <= 290) {
           var fDate = new Date(fStr + "T12:00:00");
           var diasFaltan = 283 - dias;
@@ -8160,7 +8200,7 @@
       function calcularProx() {
         if (!fProx) return;
         var intD = parseInt(fInterv ? fInterv.value : 21, 10);
-        var fStr = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fStr = (fFecha && fFecha.value) || hoyLocalISO();
         if (!isNaN(intD) && intD > 0) {
           var fDate = new Date(fStr + "T12:00:00");
           var proxDate = new Date(fDate.getTime() + (intD * 86400000));
@@ -8282,7 +8322,7 @@
 
       function consultarSugerenciaPadre() {
         var vaca = (fMadre.value || "").trim();
-        var fecha = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fecha = (fFecha && fFecha.value) || hoyLocalISO();
         if (!vaca) {
           if (hintToro) hintToro.innerHTML = "";
           return;
@@ -8375,7 +8415,7 @@
     // Paso 3: resumen legible y estructurado antes de guardar.
     function resumenCapHtml() {
       var d = recolectarCapDatos();
-      var fechaR = d["cap-fecha"] || new Date().toISOString().slice(0, 10);
+      var fechaR = d["cap-fecha"] || hoyLocalISO();
       var h = "";
 
       if (_capTipo === "parto") {
@@ -8946,7 +8986,7 @@
                 } catch (ex) { /* noop */ }
               }
             }
-            if (!ultimaFecha) ultimaFecha = new Date().toISOString().slice(0, 10);
+            if (!ultimaFecha) ultimaFecha = hoyLocalISO();
 
             var tr = document.createElement("tr");
             tr.className = "ia-fila-dia";
@@ -9231,7 +9271,7 @@
           }
           if (previewIa) previewIa.style.display = "none";
 
-          var fechaRef = (q("#cap-fecha") && q("#cap-fecha").value) || new Date().toISOString().slice(0, 10);
+          var fechaRef = (q("#cap-fecha") && q("#cap-fecha").value) || hoyLocalISO();
           var url = esGasto ? "/api/finanzas/analizar-factura" : "/api/leche/analizar-recibo";
           fetch(url, {
             method: "POST",
@@ -9549,7 +9589,7 @@
         var desdeEdad = function () {
           var meses = parseInt(fEdad.value, 10);
           if (isNaN(meses) || meses < 0) return;
-          var base = new Date(((fFecha && fFecha.value) || new Date().toISOString().slice(0, 10)) + "T12:00:00");
+          var base = new Date(((fFecha && fFecha.value) || hoyLocalISO()) + "T12:00:00");
           base.setMonth(base.getMonth() - meses);
           fNac.value = base.toISOString().slice(0, 10);
         };
@@ -9684,7 +9724,7 @@
           if (hint) hint.innerHTML = "";
           return null;
         }
-        var fecha = (fFecha && fFecha.value) || new Date().toISOString().slice(0, 10);
+        var fecha = (fFecha && fFecha.value) || hoyLocalISO();
         var anoStr = fecha.split("-")[0] || String(new Date().getFullYear());
         var digitoAno = anoStr.slice(-1); // e.g. 2026 -> "6"
         var sug = madre + "-" + digitoAno;
@@ -9836,7 +9876,7 @@
     if (form) {
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        var fecha = (q("#cap-fecha") && q("#cap-fecha").value) || new Date().toISOString().slice(0, 10);
+        var fecha = (q("#cap-fecha") && q("#cap-fecha").value) || hoyLocalISO();
 
         var chkTrasladoMasivo = document.getElementById("cap-trasl-masivo");
         if (_tipoCapturaActual === "traslado" && chkTrasladoMasivo && chkTrasladoMasivo.checked) {
@@ -10071,7 +10111,7 @@
             if (!enRevision && _tipoCapturaActual === "parto" && (!payload.tipo_evento || payload.tipo_evento === "PARTO" || payload.tipo_evento === "GEMELAR")
                 && !(payload.tipo_evento === "PARTO" && payload.estado_cria === "MUERTO")) {
               var vMadre = payload.vaca_tag || "";
-              var fParto = fecha || new Date().toISOString().slice(0, 10);
+              var fParto = fecha || hoyLocalISO();
               var potMadre = payload.potrero_madre || "";
               var crSexo = payload.sexo_cria || "";
               feed.innerHTML += "<div style='margin-top:10px; padding:10px; background:var(--superficie); border-radius:8px; border:1px solid var(--borde); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;'>"
@@ -12908,7 +12948,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
-    a.download = (nombreArchivo || "export_ganaderia_ja") + "_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.download = (nombreArchivo || "export_ganaderia_ja") + "_" + hoyLocalISO() + ".csv";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -13870,7 +13910,7 @@
   }
 
   function _potClaveMarcas() {
-    return "potreros_marcas_" + new Date().toISOString().slice(0, 10);
+    return "potreros_marcas_" + hoyLocalISO();
   }
   function _potLeerMarcas() {
     try {
@@ -13983,7 +14023,7 @@
       ? "Faltan " + faltantes.length + ": " + faltantes.slice(0, 12).join(", ") + (faltantes.length > 12 ? "…" : "") + ".\n¿Guardar el conteo así?"
       : "Están todos (" + p.total + "). ¿Guardar el conteo?";
     if (!confirm(pregunta)) return;
-    var fecha = new Date().toISOString().slice(0, 10);
+    var fecha = hoyLocalISO();
     var hora = _potHoraAhora();
     var nombreUsuario = (window.__usuarioActual && window.__usuarioActual.nombre) || "";
     var sinSenal = navigator.onLine === false;
@@ -15362,7 +15402,7 @@
         var ev = {
           tipo: tipo,
           payload: payload || {},
-          fecha: fecha || new Date().toISOString().slice(0, 10),
+          fecha: fecha || hoyLocalISO(),
           id_local: idLocal || nuevoIdLocal(),
           creado_en: new Date().toISOString()
         };

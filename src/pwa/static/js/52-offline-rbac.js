@@ -45,7 +45,7 @@
         var ev = {
           tipo: tipo,
           payload: payload || {},
-          fecha: fecha || new Date().toISOString().slice(0, 10),
+          fecha: fecha || hoyLocalISO(),
           id_local: idLocal || nuevoIdLocal(),
           creado_en: new Date().toISOString()
         };

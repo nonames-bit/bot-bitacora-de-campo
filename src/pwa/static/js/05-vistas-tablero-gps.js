@@ -381,8 +381,37 @@
     });
     return h + "</table></div>";
   }
+  function filaLoteTraslado(ev, esOwner, filaOculta, chipHtml) {
+    var n = parseInt(String(ev.detalle_label).slice(5), 10) || 0;
+    var aretes = String(ev.detalle_tag || "").split(" ").filter(Boolean).sort(function (a, b) {
+      return a.localeCompare(b, "es", { numeric: true });
+    });
+    var lista = aretes.map(function (t) {
+      return "<a href='#' class='ficha-link chip gris' data-ir-ficha=\"" + esc(t) + "\" style='font-size:12px; padding:3px 8px; font-weight:700; text-decoration:none;'>" + esc(t) + "</a>";
+    }).join("");
+    var animalHtml = "<div style='display:flex; align-items:center; gap:5px; font-size:13.5px; font-weight:bold;'>" + icon("cow", 15) + "<span>" + n + " animales</span></div>"
+      + "<details class='lote-aretes' style='margin-top:4px;'><summary style='cursor:pointer; font-size:12.5px; color:var(--acento, inherit); font-weight:600; padding:4px 0;'>Ver los aretes</summary>"
+      + "<div style='display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;'>" + lista + "</div></details>";
+    var descHtml = "<b>" + esc(ev.descripcion || "") + "</b>";
+    if (ev.notas && String(ev.notas).trim()) {
+      descHtml += "<div style='font-size:11.5px; color:var(--texto-suave); margin-top:2px;'>" + esc(ev.notas) + "</div>";
+    }
+    var btnBorrar = (esOwner && ev.id)
+      ? ("<td style='text-align:center;'>" + renderBtnEliminar("traslado_lote", ev.id, "Traslado de " + n + " animales: " + (ev.descripcion || "") + " (" + fechaCorta(ev.fecha) + "). Cada animal vuelve a su potrero anterior") + "</td>")
+      : (esOwner ? "<td></td>" : "");
+    return "<tr" + (filaOculta ? " class='fila-evento-extra' style='display:none'" : "") + ">"
+      + "<td data-label='Evento'>" + chipHtml + "</td>"
+      + "<td data-label='Fecha'><b style='font-family:var(--font-mono); font-size:12px;'>" + esc(fechaCorta(ev.fecha)) + "</b></td>"
+      + "<td data-label='Animal'>" + animalHtml + "</td>"
+      + "<td data-label='Detalle'>" + descHtml + "</td>"
+      + btnBorrar
+      + "</tr>";
+  }
   function filaEventoTablero(ev, esOwner, filaOculta) {
     var tipo = String(ev.tipo || "").toUpperCase();
+    // Traslado de lote: el servidor junta en un renglón los animales que se
+    // movieron juntos (mismo día, mismo origen y destino, misma persona).
+    var esLote = tipo === "TRASLADO" && String(ev.detalle_label || "").indexOf("LOTE:") === 0;
     var chipHtml = "";
     if (tipo === "PARTO") {
       chipHtml = "<span class='chip verde' style='font-weight:700;'>" + icon("cowCalf", 13) + " Parto</span>";
@@ -397,7 +426,7 @@
     } else if (tipo === "VENTA" || tipo === "DESCARTE" || tipo === "COMPRA") {
       chipHtml = "<span class='chip ambar' style='font-weight:700;'>" + icon("truck", 13) + " " + esc(tipo) + "</span>";
     } else if (tipo === "TRASLADO") {
-      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("grass", 13) + " Traslado</span>";
+      chipHtml = "<span class='chip azul' style='font-weight:700;'>" + icon("grass", 13) + (esLote ? " Traslado de lote" : " Traslado") + "</span>";
     } else if (tipo === "DESTETE") {
       chipHtml = "<span class='chip verde' style='font-weight:700;'>" + icon("destete", 13) + " Destete</span>";
     } else if (tipo === "SECADO") {
@@ -429,6 +458,8 @@
     } else {
       chipHtml = "<span class='chip gris'>" + esc(tipo) + "</span>";
     }
+
+    if (esLote) return filaLoteTraslado(ev, esOwner, filaOculta, chipHtml);
 
     var nomHtml = ev.nombre ? (" <small style='color:var(--texto-suave); font-weight:normal;'>(" + esc(ev.nombre) + ")</small>") : "";
     var esCria = (ev.detalle_label === "Madre");

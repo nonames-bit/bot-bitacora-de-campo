@@ -813,7 +813,7 @@
       + "</div>"
       + "</div>" + erroresHtml(d);
     // Alta operativa directa (misma tabla que Telegram/Captura vía POST /api/sanidad/tratamiento).
-    var hoySan = new Date().toISOString().slice(0, 10);
+    var hoySan = hoyLocalISO();
     h += "<div class='card' style='padding:12px 14px; margin-bottom:12px; border-left:4px solid var(--verde-marca);'>"
       + "<b>" + icon("syringe", 14) + " Registrar tratamiento</b>"
       + "<div style='font-size:12px; color:var(--texto-suave); margin:2px 0 8px;'>Solo animales ACTIVOS. Calcula solo el retiro (leche/carne) con días restantes.</div>"

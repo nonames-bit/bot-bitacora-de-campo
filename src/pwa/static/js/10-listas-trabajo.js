@@ -181,7 +181,7 @@
   }
 
   function enviarEventoLt(tipo, payload) {
-    var fecha = new Date().toISOString().slice(0, 10);
+    var fecha = hoyLocalISO();
     var idLocal = nuevoIdLocal();
     if (navigator.onLine === false) return encolarOffline(tipo, payload, fecha, idLocal);
     return fetchConLimite("/api/sync", {

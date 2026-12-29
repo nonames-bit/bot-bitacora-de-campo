@@ -9,6 +9,16 @@
   // PARTO_HEADS/DESTETE_ICON solo se usan vía icon(), por eso quedan
   // encapsuladas en JA sin alias local.
   var esc = window.JA.esc;
+  // Fecha de HOY en la hora del celular (Colombia), "AAAA-MM-DD".
+  // new Date().toISOString() da la fecha en UTC: después de las 7 p. m. ya
+  // era "mañana" y los registros quedaban con la fecha del día siguiente.
+  function fechaLocalISO(d) {
+    d = d || new Date();
+    var m = d.getMonth() + 1, dia = d.getDate();
+    return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (dia < 10 ? "0" : "") + dia;
+  }
+  function hoyLocalISO() { return fechaLocalISO(new Date()); }
+  window.hoyLocalISO = hoyLocalISO;
   // Permite solo <b> y <br> después de escapar. Cualquier otra etiqueta queda texto.
   // Condición corporal: una sola escala 1 a 5 (en medios puntos) para toda
   // la app. Antes cada formulario traía sólo 2.0–4.0 aunque decía "1-5".
