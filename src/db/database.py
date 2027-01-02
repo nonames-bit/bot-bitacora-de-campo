@@ -268,6 +268,14 @@ class Database:
                                            ("cuartos_funcionales", "INTEGER")]:
                     if col_name not in cols_a:
                         self.conn.execute(f"ALTER TABLE animales ADD COLUMN {col_name} {col_type}")
+            if "conteos_potrero" in tablas:
+                # Contar con foto (2027-01-02): modo 'foto' guarda cuántos se
+                # contaron (vistos) contra los esperados (total), sin aretes.
+                cols_cp = {r[1] for r in self.conn.execute("PRAGMA table_info(conteos_potrero)").fetchall()}
+                if "modo" not in cols_cp:
+                    self.conn.execute("ALTER TABLE conteos_potrero ADD COLUMN modo TEXT DEFAULT 'lista'")
+                if "detectados_ia" not in cols_cp:
+                    self.conn.execute("ALTER TABLE conteos_potrero ADD COLUMN detectados_ia INTEGER")
             if "fotos" in tablas:
                 cols_f = {r[1] for r in self.conn.execute("PRAGMA table_info(fotos)").fetchall()}
                 if "ocr_text" not in cols_f:

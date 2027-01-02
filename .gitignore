@@ -103,3 +103,6 @@ docs/Manuales Informacion/Manual29SoftwareGanadero.pdf
 # para evitar drift manual.
 .claude/skills/
 src/pwa/fecha_version.txt
+
+# Contador de ganado (MediaPipe, ~22 MB): lo baja scripts/descargar_vision.py
+src/pwa/static/vision/

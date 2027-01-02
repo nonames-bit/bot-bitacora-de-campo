@@ -31,6 +31,10 @@ COPY src ./src
 COPY scripts ./scripts
 COPY docs/GanaderiaJA_Logo.jpg ./docs/GanaderiaJA_Logo.jpg
 
+# "Contar con foto": contador de ganado que corre en el celular (MediaPipe,
+# Apache-2.0, ~22 MB). No va en git; se baja aquí con versión y SHA-256 fijos.
+RUN python scripts/descargar_vision.py
+
 # Fecha de esta versión (hora de la finca): la app la muestra en el menú
 # ("Versión de la app"). Solo cambia cuando cambia el código copiado arriba.
 RUN date '+%Y-%m-%d %H:%M' > src/pwa/fecha_version.txt

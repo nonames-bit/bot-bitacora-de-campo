@@ -54,5 +54,7 @@ jobs:
           echo "$VPS_SSH_KEY" > ~/.ssh/id_despliegue
           chmod 600 ~/.ssh/id_despliegue
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # Caddy lee deploy/Caddyfile solo al arrancar: si git pull lo cambia
+          # (p. ej. la política de seguridad), se reinicia caddy (~2 s).
           ssh -i ~/.ssh/id_despliegue "$USUARIO@$HOST" \
-            "cd '$DIR' && git pull --ff-only && docker compose up -d --build --remove-orphans && docker image prune -f"
+            "cd '$DIR' && antes=\$(sha1sum deploy/Caddyfile) && git pull --ff-only && docker compose up -d --build --remove-orphans && { [ \"\$antes\" = \"\$(sha1sum deploy/Caddyfile)\" ] || docker compose restart caddy; } && docker image prune -f"

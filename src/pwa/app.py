@@ -55,6 +55,9 @@ except ImportError:
 # rechazan en @font-face. Registro explícito aquí (global).
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("font/woff", ".woff")
+# Contar con foto: el motor WebAssembly se carga con instantiateStreaming,
+# que exige application/wasm.
+mimetypes.add_type("application/wasm", ".wasm")
 
 try:
     from .rate_limit_store import CastigoStore, RateLimitStore
@@ -161,7 +164,7 @@ except Exception:
 _CSP_PWA = (
     "default-src 'self'; "
     "img-src 'self' data: https://server.arcgisonline.com; "
-    "script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
     "connect-src 'self' https://server.arcgisonline.com; "
     "object-src 'none'; frame-ancestors 'self'"
 )
