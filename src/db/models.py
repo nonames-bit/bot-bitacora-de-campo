@@ -736,7 +736,12 @@ CREATE TABLE IF NOT EXISTS conteos_potrero (
     notas TEXT,
     registrado_por INTEGER,
     registrado_por_nombre TEXT,
-    creado_en TEXT
+    creado_en TEXT,
+    -- 'lista' (marcando aretes) o 'foto' (Contar con foto: vistos = contados
+    -- en la foto, total = esperados, sin aretes); detectados_ia = cuántos
+    -- encontró el celular antes de que la persona corrigiera.
+    modo TEXT DEFAULT 'lista',
+    detectados_ia INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_conteos_potrero_fecha ON conteos_potrero(potrero_id, fecha);

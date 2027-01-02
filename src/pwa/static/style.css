@@ -5560,3 +5560,43 @@ button.btn-del-raza-fila:hover, button.btn-del-raza-fila:active { background: rg
   }
   .comp-fila-frac { text-align: left; }
 }
+
+/* ---------- Contar con foto (2027-01-02) ----------
+   Pantalla completa: la foto necesita todo el alto del celular para poder
+   acercarla con dos dedos y tocar cada animal. */
+.pot-contar-foto { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 0 0 10px; min-height: 44px; font-weight: 600; }
+.cf-pantalla { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; background: var(--superficie); color: var(--texto); padding-top: env(safe-area-inset-top, 0px); }
+.cf-cab b { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-cab .modal-cerrar { min-width: 44px; min-height: 44px; }
+.cf-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+.cf-esperado-card { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; }
+.cf-esperado-card b { font-size: 17px; }
+.cf-contador { display: flex; align-items: center; gap: 6px; margin: 0; }
+.cf-contador.ok { color: var(--verde-marca); }
+.cf-descarga { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.cf-descarga p { margin: 0; line-height: 1.4; }
+.cf-descarga .tema-btn { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.cf-error { color: #b3261e; font-weight: 600; }
+.cf-tomar { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; font-size: 17px; cursor: pointer; }
+.cf-consejos { font-size: 14px; line-height: 1.4; }
+.cf-consejos ul { margin: 4px 0 0; padding-left: 20px; }
+.cf-barra { height: 12px; border-radius: 6px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
+.cf-barra span { display: block; height: 100%; width: 0; background: var(--verde-marca); transition: width 0.2s; }
+.cf-buscando { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; margin: 24px 0 0; }
+.cf-ayuda { font-size: 13px; line-height: 1.35; margin: 0; opacity: 0.85; }
+.cf-resumen { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cf-total { display: flex; align-items: baseline; gap: 6px; }
+.cf-total b { font-size: 34px; line-height: 1; }
+.cf-esperados { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 14px; text-align: right; }
+.cf-lienzo-caja { position: relative; flex: 1; min-height: 300px; border-radius: 10px; overflow: hidden; background: #111; }
+.cf-lienzo-caja canvas { display: block; touch-action: none; }
+.cf-zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.cf-zoom button { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 22px; border: 0; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 26px; font-weight: 700; line-height: 1; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+.cf-leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.cf-leyenda span { display: flex; align-items: center; gap: 6px; }
+.cf-punto { display: inline-block; width: 14px; height: 14px; border-radius: 7px; border: 2px solid #fff; background: #16c35a; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.cf-punto.mano { background: #ffcf1a; border-color: #5a3d00; }
+.cf-acciones { display: flex; gap: 8px; }
+.cf-acciones > * { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.cf-zoom button.cf-zoom-toda { font-size: 12px; font-weight: 700; }
+.cf-pantalla input[type=file] { display: none !important; }

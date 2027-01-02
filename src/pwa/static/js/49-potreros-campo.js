@@ -107,6 +107,7 @@
     var h = "<div class='pot-historial'><h4>" + icon("clipboard", 16) + (potId === null ? "Últimos conteos guardados" : "Conteos anteriores de este potrero") + "</h4>";
     if (!lista.length) return h + "<p class='aviso'>Todavía no hay conteos guardados.</p></div>";
     lista.forEach(function (c) {
+      if (c.modo === "foto") { h += _potHtmlConteoFoto(c); return; }
       var completo = c.vistos >= c.total;
       var faltan = (c.faltantes || []);
       h += "<div class='card pot-hist-item'>"
@@ -118,6 +119,19 @@
         + "</div>";
     });
     return h + "</div>";
+  }
+
+  // Conteo hecho con "Contar con foto": cuántos, no cuáles.
+  function _potHtmlConteoFoto(c) {
+    var dif = c.vistos - c.total;
+    return "<div class='card pot-hist-item'>"
+      + "<div class='pot-hist-cab'><b>" + esc(c.potrero || "Potrero") + "</b>"
+      + "<span class='chip " + (dif === 0 ? "verde" : "ambar") + "'>" + icon("camera", 12) + c.vistos + " de " + c.total + "</span></div>"
+      + "<small>" + esc(c.fecha || "") + (c.hora ? " · " + esc(c.hora) : "") + (c.por ? " · " + esc(c.por) : "") + "</small>"
+      + "<small class='" + (dif === 0 ? "pot-hist-ok" : "pot-hist-falta") + "'>Con foto: "
+      + (dif === 0 ? "estaban todos." : dif < 0 ? "faltaron " + (-dif) + "." : "salieron " + dif + " de más.")
+      + (c.detectados_ia !== null && c.detectados_ia !== undefined ? " El celular encontró " + c.detectados_ia + "." : " Contados a mano.")
+      + "</small></div>";
   }
 
   function _potCargarHistorial() {
@@ -217,6 +231,7 @@
           }).join("")
           + "</div>" + (_potGrupoSel ? "<small class='pot-grupos-ayuda'>Mostrando solo: " + esc(_potNombreGrupo(_potGrupoSel)) + ". Tóquelo otra vez para ver todos.</small>" : "");
       })()
+      + "<button type='button' class='tema-btn pot-contar-foto'>" + icon("camera", 16) + "Contar con foto</button>"
       + "<div class='pot-herramientas'>"
       + "<input type='search' id='pot-buscar' placeholder='Buscar número o nombre' aria-label='Buscar animal' autocomplete='off'>"
       + "<label class='pot-filtro'><input type='checkbox' id='pot-solo-faltan'" + (_potSoloFaltan ? " checked" : "") + "> Solo los que faltan</label>"
@@ -254,6 +269,11 @@
         _potRepintar();
         window.scrollTo(0, 0);
       });
+    });
+    var conFoto = vista.querySelector(".pot-contar-foto");
+    if (conFoto) conFoto.addEventListener("click", function () {
+      var p = ((_potListado && _potListado.potreros) || []).filter(function (x) { return String(x.id) === String(_potSel); })[0];
+      if (p) abrirContarConFoto(p);
     });
     var volver = vista.querySelector(".pot-volver");
     if (volver) volver.addEventListener("click", function () {

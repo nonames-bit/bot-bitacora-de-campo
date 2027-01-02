@@ -38,6 +38,9 @@ def test_cabeceras_seguridad_en_respuestas(tmp_path):
     csp = r.headers.get("Content-Security-Policy", "")
     assert "script-src 'self'" in csp
     assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+    # Contar con foto necesita WebAssembly ('wasm-unsafe-eval'), nunca eval().
+    assert "'wasm-unsafe-eval'" in csp.split("script-src")[1].split(";")[0]
+    assert "'unsafe-eval'" not in csp.split("script-src")[1].split(";")[0]
     assert "frame-ancestors 'self'" in csp
     # HTTP plano: sin HSTS (el navegador lo ignoraría; solo tiene sentido en HTTPS).
     assert "Strict-Transport-Security" not in r.headers

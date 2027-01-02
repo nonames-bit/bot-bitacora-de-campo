@@ -105,6 +105,11 @@ var CACHE_FOTOS = "pwa-ja-fotos-v1";
 // baja sola cuando hay señal (53-sin-senal.js) y aquí se guardan aparte para
 // que NO se borren con cada actualización de la app.
 var CACHE_DATOS = "pwa-ja-datos-v1";
+// Contar con foto (2027-01-02): el contador de ganado (motor WebAssembly +
+// modelo, ~22 MB) se baja una sola vez y vive en su propia caché, que NO se
+// borra al actualizar la app. Las URLs llevan la versión (/static/vision/v1/),
+// así que una copia guardada nunca queda vieja: caché primero.
+var CACHE_VISION = "pwa-ja-vision-v1";
 // Con señal débil (una rayita) la red puede tardar minutos en contestar o
 // fallar: si hay copia guardada y la red no responde en este tiempo, se
 // muestra la copia (la respuesta de red, si llega, igual actualiza la copia).
@@ -222,7 +227,7 @@ self.addEventListener("install", function (e) {
 self.addEventListener("activate", function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== CACHE_FOTOS && k !== CACHE_DATOS; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== CACHE_FOTOS && k !== CACHE_DATOS && k !== CACHE_VISION; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -268,6 +273,22 @@ self.addEventListener("fetch", function (e) {
             return hit || caches.match("/", { ignoreSearch: true });
           }).then(function (hit) { return hit || caches.match("/offline.html"); });
         })
+    );
+    return;
+  }
+
+  // Contador de ganado (Contar con foto): caché primero, caché propia.
+  if (url.pathname.indexOf("/static/vision/") === 0) {
+    e.respondWith(
+      caches.open(CACHE_VISION).then(function (c) {
+        return c.match(req, { ignoreSearch: true }).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (r) {
+            if (r && r.ok) c.put(req, r.clone()).catch(function () {});
+            return r;
+          }).catch(function () { return new Response("", { status: 503 }); });
+        });
+      })
     );
     return;
   }

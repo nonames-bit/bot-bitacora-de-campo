@@ -1932,7 +1932,7 @@ def test_api_leche_guardar_quincena_con_monto_crea_ingreso_en_finanzas(client, d
     assert g_res["ingreso_id"] is not None
     assert g_res["foto_ruta"] == "media/recibo_leche_ya_guardada.jpg"
 
-    r_fin = client.get("/api/finanzas")
+    r_fin = client.get("/api/finanzas?desde=2026-01-01&hasta=2026-12-31")
     assert r_fin.status_code == 200
     recientes = r_fin.get_json()["recientes"]
     fila = next(f for f in recientes if f["id"] == g_res["ingreso_id"])
@@ -1983,7 +1983,7 @@ def test_api_finanzas_crear_y_listar(client):
     })
     assert r2.status_code == 200
 
-    r_get = client.get("/api/finanzas")
+    r_get = client.get("/api/finanzas?desde=2026-01-01&hasta=2026-12-31")
     assert r_get.status_code == 200
     d = r_get.get_json()
     assert d["resumen"]["total_ingresos"] == 2000000
@@ -2000,7 +2000,7 @@ def test_api_finanzas_incluye_venta_compra_de_animales_de_movimientos(client, db
     finally:
         d.close()
 
-    r = client.get("/api/finanzas")
+    r = client.get("/api/finanzas?desde=2026-01-01&hasta=2026-12-31")
     assert r.status_code == 200
     resumen = r.get_json()["resumen"]
     assert resumen["total_ingresos"] == 1500000
@@ -2045,7 +2045,7 @@ def test_api_sync_gasto_con_foto_queda_enlazada_en_finanzas(client, db_file):
     assert r.status_code == 200
     assert r.get_json()["procesados"] == 1
 
-    r_fin = client.get("/api/finanzas")
+    r_fin = client.get("/api/finanzas?desde=2026-01-01&hasta=2026-12-31")
     assert r_fin.status_code == 200
     recientes = r_fin.get_json()["recientes"]
     fila = next(f for f in recientes if f["concepto"] == "Alambre de púa 200m")
